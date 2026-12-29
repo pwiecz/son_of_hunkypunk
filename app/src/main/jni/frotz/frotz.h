@@ -5,7 +5,8 @@
  *
  */
 
-typedef int bool;
+//typedef int bool;
+#include <stdbool.h>
 
 #ifndef TRUE
 #define TRUE 1
@@ -638,7 +639,7 @@ void 	os_prepare_sample (int);
 void 	os_process_arguments (int, char *[]);
 int	os_random_seed (void);
 int  	os_read_file_name (char *, const char *, int);
-zchar	os_read_key (int, int);
+zchar	os_read_key (int, bool);
 zchar	os_read_line (int, zchar *, int, int, int);
 zword	os_read_mouse (void);
 void 	os_reset_screen (void);
