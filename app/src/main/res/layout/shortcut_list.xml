@@ -11,9 +11,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:minHeight="@dimen/abc_action_bar_default_height_material"
-        app:titleTextColor="@android:color/white"></androidx.appcompat.widget.Toolbar>
+        app:titleTextColor="@android:color/white" />
 
-    <com.mobeta.android.dslv.DragSortListView xmlns:android="http://schemas.android.com/apk/res/android"
+    <com.mobeta.android.dslv.DragSortListView
         xmlns:dslv="http://schemas.android.com/apk/res-auto"
         android:id="@android:id/list"
         android:layout_width="fill_parent"
