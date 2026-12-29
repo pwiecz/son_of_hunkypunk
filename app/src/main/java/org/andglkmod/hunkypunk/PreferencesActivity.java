@@ -28,6 +28,7 @@ import android.content.SharedPreferences.OnSharedPreferenceChangeListener;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.MenuItem;
+import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -48,6 +49,11 @@ public class PreferencesActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        EdgeToEdgeHelper.enable(this, false);
+        View content = findViewById(android.R.id.content);
+        View root = content.getParent() instanceof View ? (View) content.getParent() : content;
+        EdgeToEdgeHelper.applySystemBarsPadding(root, false);
 
         if (savedInstanceState == null) {
             getSupportFragmentManager()

@@ -149,9 +149,14 @@ public class GamesList extends AppCompatActivity {
 
         setDefaultKeyMode(DEFAULT_KEYS_SEARCH_LOCAL);
 
+        EdgeToEdgeHelper.enable(this, false);
         setContentView(R.layout.games_list);
         Toolbar toolbar = findViewById(R.id.appbar);
         setSupportActionBar(toolbar);
+        EdgeToEdgeHelper.applyInsets(
+                findViewById(R.id.games_list_root),
+                toolbar,
+                findViewById(R.id.games_list_fragment));
 
         boolean checkUpgrade = false;
         SharedPreferences sharedPreferences = getSharedPreferences("shortcutPrefs", MODE_PRIVATE);

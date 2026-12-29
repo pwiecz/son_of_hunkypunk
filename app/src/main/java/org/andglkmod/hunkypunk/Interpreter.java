@@ -50,6 +50,7 @@ import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 
 public class Interpreter extends Activity {
     private static final String TAG = "hunkypunk.Interpreter";
@@ -63,11 +64,14 @@ public class Interpreter extends Activity {
     public void onCreate(Bundle savedInstanceState) {
         System.loadLibrary("andglk-loader");
 
-        if (getSharedPreferences("Night", Context.MODE_PRIVATE).getBoolean("NightOn", false))
+        boolean isNight = getSharedPreferences("Night", Context.MODE_PRIVATE).getBoolean("NightOn", false);
+        if (isNight)
             setTheme(R.style.theme2);
         else
             setTheme(R.style.theme);
         setFont();
+
+        EdgeToEdgeHelper.enable(this, !isNight);
 
         Intent i = getIntent();
         Uri uri = i.getData();
@@ -82,7 +86,13 @@ public class Interpreter extends Activity {
         if (i.getBooleanExtra("landscape", false))
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
 
-        setContentView(glk.getView());
+        FrameLayout container = new FrameLayout(this);
+        container.setBackgroundColor(isNight ? Color.DKGRAY : Color.WHITE);
+        container.addView(glk.getView(), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(container);
+        EdgeToEdgeHelper.applySystemBarsPadding(container, true);
         glk.setAutoSave(getBookmark(), 0);
         glk.setSaveDir(saveDir);
         glk.setTranscriptDir(Paths.transcriptDirectory(this)); // there goes separation, and so cheaply...

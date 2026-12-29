@@ -117,8 +117,14 @@ public class ShortcutPreferencesActivity extends AppCompatActivity {
         SharedPreferences sharedShortcutIDs = getSharedPreferences("shortcutIDs", MODE_PRIVATE);
         super.onCreate(savedInstanceState);
         setTheme(R.style.shortcutpreftheme);
+        EdgeToEdgeHelper.enable(this, false);
         setContentView(R.layout.shortcut_list);
-        setSupportActionBar((Toolbar) findViewById(R.id.toolbar));
+        Toolbar toolbar = (Toolbar) findViewById(R.id.toolbar);
+        setSupportActionBar(toolbar);
+        EdgeToEdgeHelper.applyInsets(
+                findViewById(R.id.shortcut_list_root),
+                toolbar,
+                findViewById(android.R.id.list));
 
         mContext = this;
         list = new ArrayList<ShortcutItem>();

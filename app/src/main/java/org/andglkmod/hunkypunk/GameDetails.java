@@ -251,11 +251,17 @@ public class GameDetails extends Activity implements OnClickListener,AppCompatCa
 
     private void show(Uri game, Bundle savedInstanceState) {
 
+        EdgeToEdgeHelper.enable(this, false);
         AppCompatDelegate delegate = AppCompatDelegate.create(this, this);
         if (savedInstanceState != null) delegate.onCreate(savedInstanceState);
         delegate.setContentView(R.layout.game_details);
         Toolbar toolbar = (Toolbar)findViewById(R.id.appbar);
         delegate.setSupportActionBar(toolbar);
+        EdgeToEdgeHelper.applyInsets(
+                findViewById(R.id.game_details_root),
+                toolbar,
+                findViewById(R.id.button_bar),
+                findViewById(R.id.info_scroll));
 
         mTitle = (TextView) findViewById(R.id.title);
         mHeadline = (TextView) findViewById(R.id.headline);
