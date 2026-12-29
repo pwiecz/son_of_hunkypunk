@@ -328,7 +328,7 @@ public class GameDetails extends Activity implements OnClickListener,AppCompatCa
         mAuthor.setVisibility(string == null ? View.GONE : View.VISIBLE);
 
         string = mQuery.getString(DESCRIPTION);
-        mDescription.setText(HtmlCompat.fromHtml(string, HtmlCompat.FROM_HTML_MODE_COMPACT));
+        mDescription.setText(string == null ? "" : HtmlCompat.fromHtml(string, HtmlCompat.FROM_HTML_MODE_COMPACT));
         mDescriptionLayout.setVisibility(string == null ? View.GONE : View.VISIBLE);
 
         StringBuilder sb = new StringBuilder();
