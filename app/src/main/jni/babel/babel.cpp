@@ -19,6 +19,9 @@
 
 #include <jni.h>
 
+#include <stdlib.h>
+#include <string.h>
+
 #include "treaty.h"
 #include "babel_handler.h"
 
@@ -38,17 +41,26 @@ extern "C" jstring Java_org_andglk_babel_Babel_examine(JNIEnv *env, jclass cls, 
 {
 	if(cls){} //remove unused warning
 
-	const char* copy_filepath = env->GetStringUTFChars(filepath, 0);
+	const char* c_filepath = env->GetStringUTFChars(filepath, 0);
 	
 	// Add null pointer checks
-	if (!copy_filepath) {
+	if (!c_filepath) {
 		return 0;
 	}
+
+        const size_t filepath_len = strlen(c_filepath);
+        char* copy_filepath = (char*)malloc(filepath_len + 1);
+        if (!copy_filepath) {
+          return 0;
+        }
+        strcpy(copy_filepath, c_filepath);
+
+	env->ReleaseStringUTFChars(filepath, c_filepath);
 	
 	// Initialize babel with the file
 	char* format = babel_init(copy_filepath);
 	if (!format) {
-		env->ReleaseStringUTFChars(filepath, copy_filepath);
+          free(copy_filepath);
 		return 0;
 	}
 
@@ -58,7 +70,7 @@ extern "C" jstring Java_org_andglk_babel_Babel_examine(JNIEnv *env, jclass cls, 
 	// Add safety checks for story file
 	if (!sf || sl == 0) {
 		babel_release();
-		env->ReleaseStringUTFChars(filepath, copy_filepath);
+                free(copy_filepath);
 		return 0;
 	}
 
@@ -80,8 +92,7 @@ extern "C" jstring Java_org_andglk_babel_Babel_examine(JNIEnv *env, jclass cls, 
 		glulx_treaty(GET_STORY_FILE_IFID_SEL, sf, sl, ifid_buffer, IFID_BUFLEN);
 
 	babel_release();
-
-	env->ReleaseStringUTFChars(filepath, copy_filepath);	
+        free(copy_filepath);
 
 	if (ifid_buffer[0])
 		return env->NewStringUTF(ifid_buffer);
