@@ -35,7 +35,7 @@
 	
 	<style name="TextGridWindow.TextAppearance" parent="@android:style/TextAppearance.Small">
 		<item name="android:typeface">monospace</item> <!-- we don't use this, only here for completeness -->
-		<item name="android:textSize">11dip</item>
+		<item name="android:textSize">11sp</item>
 	</style>
 	
 	<style name="theme" parent="@android:style/Theme.Light.NoTitleBar">

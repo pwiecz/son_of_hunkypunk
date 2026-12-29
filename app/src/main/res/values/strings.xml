@@ -24,7 +24,7 @@
     <string name="pick_saved_game">Pick saved game</string>
     <string name="replace_warning">This file already exists. Do you want to replace it?</string>
     <string name="modify_warning">Do you want to modify this file?</string>
-    <string name="create_new_file">Create new...</string>
+    <string name="create_new_file">Create new…</string>
     <string name="pick_transcript">Pick transcript</string>
     <string name="new_transcript">New transcript</string>
     <string name="pick_input_record">Pick input record</string>
@@ -34,7 +34,7 @@
     <string name="name">Name</string>
     <string name="game_quit">The game has quit. You can examine the output.\nUse the BACK button to exit.</string>
     
-    <string name="examining_file">Examining file %s...</string>
+    <string name="examining_file">Examining file %s…</string>
     <string name="install_success">Successfully installed a new story.</string>
     <string name="install_failure">Could not read the story file.</string>
     <string name="hunky_punk">Hunky Punk</string>
@@ -65,7 +65,7 @@
     <string name="forgiveness_s">Forgiveness: %s</string>
     <string name="language_s">Language: %s</string>
     <string name="lookup_failure">Could not connect to IFDb to lookup details about the story.</string>
-    <string name="looking_up">Please wait while I\'m looking up details on IFDb...</string>
+    <string name="looking_up">Please wait while I\'m looking up details on IFDb…</string>
     <string name="install_with_hunky_punk">Install with Hunky Punk</string>
     <string name="restart_warning">Do you want to restart the story? (This won\'t affect your saved states.)</string>
     <string name="delete_title">Delete Game?</string>
@@ -89,7 +89,7 @@
    	<string name="go_to_ifdb">Go to IFDb</string>
    	<string name="download_preselected">Download preselected</string> 
    	<string name="please_wait">Please wait</string>
-   	<string name="downloading_stories">Downloading stories...</string>
+   	<string name="downloading_stories">Downloading stories…</string>
 
     <string name="theatre_message">This game needs a wider screen. Please rotate your screen
         manually or press Apply to start it first time in landscape mode. From then on it will work
