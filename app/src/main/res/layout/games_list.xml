@@ -30,54 +30,10 @@
 		android:minHeight="@dimen/abc_action_bar_default_height_material"
 		android:background="?attr/colorPrimary"
 		/>
-	<ListView android:id="@id/android:list"
-		android:layout_width="fill_parent"
+	<androidx.fragment.app.FragmentContainerView
+		android:id="@+id/games_list_fragment"
+		android:layout_width="match_parent"
 		android:layout_height="0dp"
 		android:layout_weight="1"
-	/>
-	<Button android:id="@+id/add_games_button"
-		android:layout_width="match_parent"
-		android:layout_height="wrap_content"
-		android:text="@string/add_games"
-		android:layout_margin="8dp"
-		android:background="?attr/colorPrimary"
-		android:textColor="@android:color/white"
-	/>
-	<LinearLayout android:id="@id/android:empty"
-		android:orientation="vertical"
-		android:layout_width="fill_parent"
-		android:layout_height="wrap_content"
-		android:layout_gravity="center"
-		android:layout_margin="10sp"
-		android:layout_weight="1"
-		android:gravity="center"
-	>
-		<TextView android:id="@+id/go_to_prefs_msg"
-			android:layout_width="fill_parent"
-			android:layout_height="wrap_content"
-			android:gravity="center"
-			android:text="@string/invalid_if_dir"
-			/>
-		<Button android:id="@+id/go_to_prefs"
-			android:layout_width="fill_parent"
-			android:layout_height="wrap_content"
-			android:text="Go to Preferences"
-			/>
-		<TextView android:id="@+id/go_to_ifdb_msg"
-			android:layout_width="fill_parent"
-			android:layout_height="wrap_content"
-			android:gravity="center"
-			android:text="@string/empty_list"
 		/>
-		<Button android:id="@+id/go_to_ifdb"
-			android:layout_width="fill_parent"
-			android:layout_height="wrap_content"
-			android:text="@string/go_to_ifdb"
-		/>
-		<Button android:id="@+id/download_preselected"
-			android:layout_width="fill_parent"
-			android:layout_height="wrap_content"
-			android:text="@string/download_preselected"
-		/>
-	</LinearLayout>
 </LinearLayout>

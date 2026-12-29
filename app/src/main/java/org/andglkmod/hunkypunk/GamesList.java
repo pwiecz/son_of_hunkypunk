@@ -29,53 +29,57 @@ import java.net.URL;
 import java.nio.channels.FileChannel;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.regex.Pattern;
 
 import org.andglkmod.glk.Utils;
 import org.andglkmod.hunkypunk.HunkyPunk.Games;
 import org.andglkmod.ifdb.IFDb;
 
 import android.Manifest;
-import android.app.AlertDialog;
-import android.app.ListActivity;
+import android.app.Activity;
 import android.app.ProgressDialog;
 import android.content.Context;
 import android.content.DialogInterface;
-import android.content.Intent;
 import android.content.DialogInterface.OnCancelListener;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
-import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
-import android.provider.Settings;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
 import android.util.Log;
+import android.view.LayoutInflater;
 import android.view.Menu;
-import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
-import android.view.Window;
 import android.view.View.OnClickListener;
+import android.view.ViewGroup;
 import android.widget.ListView;
 import android.widget.SimpleCursorAdapter;
 import android.widget.Toast;
-import androidx.annotation.Nullable;
-import androidx.appcompat.view.ActionMode;
-import androidx.appcompat.app.AppCompatCallback;
-import androidx.appcompat.app.AppCompatDelegate;
-import androidx.appcompat.widget.Toolbar;
-import java.util.regex.Pattern;
 
-public class GamesList extends ListActivity implements OnClickListener, AppCompatCallback {
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.Toolbar;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.Fragment;
+import androidx.fragment.app.ListFragment;
+import androidx.loader.app.LoaderManager;
+import androidx.loader.content.CursorLoader;
+import androidx.loader.content.Loader;
+
+public class GamesList extends AppCompatActivity {
+    private static final String GAMES_LIST_FRAGMENT_TAG = "games_list_fragment";
+    private static final String ARG_CHECK_UPGRADE = "check_upgrade";
+
     private static final String[] PROJECTION = {
             Games._ID,
             Games.IFID,
@@ -100,28 +104,6 @@ public class GamesList extends ListActivity implements OnClickListener, AppCompa
 
     protected static final String TAG = "HunkyPunk";
 
-    private StorageManager mScanner;
-    private Handler mHandler = new Handler() {
-        @Override
-        public void handleMessage(Message msg) {
-            switch (msg.what) {
-                case StorageManager.DONE:
-                    setProgressBarIndeterminateVisibility(false);
-                    startLookup();
-                    break;
-            }
-        }
-    };
-
-    private ProgressDialog progressDialog;
-
-    private Thread downloadThread;
-
-    protected boolean downloadCancelled;
-
-    private SimpleCursorAdapter adapter;
-
-
     private void requestStoragePermissions() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
             // Android 6.0-10 - Use traditional storage permissions for legacy compatibility
@@ -134,64 +116,28 @@ public class GamesList extends ListActivity implements OnClickListener, AppCompa
     }
 
     @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == 1) {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 // Permission granted, refresh the view
-                verifyIfDirectory(this);
+                refreshGamesList();
             } else {
                 // Permission denied, inform user that app uses app-specific storage
-                Toast.makeText(this, 
-                    "Storage permission denied. The app will use app-specific storage. " +
-                    "Use 'Add Games' button to import game files.", 
-                    Toast.LENGTH_LONG).show();
-                verifyIfDirectory(this);
+                Toast.makeText(this,
+                        "Storage permission denied. The app will use app-specific storage. " +
+                                "Use 'Add Games' button to import game files.",
+                        Toast.LENGTH_LONG).show();
+                refreshGamesList();
             }
         }
     }
 
-    private void verifyIfDirectory(Context c)
-    {
-        if (Paths.isIfDirectoryValid(c)){
-            findViewById(R.id.go_to_prefs).setVisibility(View.INVISIBLE);
-            findViewById(R.id.go_to_prefs_msg).setVisibility(View.INVISIBLE);
-            findViewById(R.id.go_to_ifdb).setVisibility(View.VISIBLE);
-            findViewById(R.id.go_to_ifdb_msg).setVisibility(View.VISIBLE);
-            findViewById(R.id.download_preselected).setVisibility(View.VISIBLE);
-        } else {
-            findViewById(R.id.go_to_prefs).setVisibility(View.VISIBLE);
-            findViewById(R.id.go_to_prefs_msg).setVisibility(View.VISIBLE);
-            findViewById(R.id.go_to_ifdb).setVisibility(View.INVISIBLE);
-            findViewById(R.id.go_to_ifdb_msg).setVisibility(View.INVISIBLE);
-            findViewById(R.id.download_preselected).setVisibility(View.INVISIBLE);
+    private void refreshGamesList() {
+        Fragment fragment = getSupportFragmentManager().findFragmentByTag(GAMES_LIST_FRAGMENT_TAG);
+        if (fragment instanceof GamesListFragment) {
+            ((GamesListFragment) fragment).verifyIfDirectory(this);
         }
-
-        /** gets the If-Path from SharedPrefences, which could be changed at the last session */
-        //String path = getSharedPreferences("ifPath", Context.MODE_PRIVATE).getString("ifPath", "");
-        //if (!path.equals(""))
-        //    Paths.setIfDirectory(new File(path));
-
-        /** deletes all Ifs, which are not in the current Path, in other words, it delets the
-         * Ifs from the older Directory*/
-        DatabaseHelper mOpenHelper = new DatabaseHelper(this);
-        SQLiteDatabase db = mOpenHelper.getWritableDatabase();
-        for (int i = 0; i < adapter.getCount(); i++) {
-            Cursor cur = (Cursor) adapter.getItem(i);
-            if (!Pattern.matches(".*" + Paths.ifDirectory(this) + ".*", cur.getString(4))) {
-                db.execSQL("delete from games where ifid = '" + cur.getString(1) + "'");
-            }
-        }
-        db.close();
-
-        /** helps to refresh the View, when come back from preferences */
-        startScan();
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        verifyIfDirectory(this);
     }
 
     @Override
@@ -201,41 +147,13 @@ public class GamesList extends ListActivity implements OnClickListener, AppCompa
         // Handle storage permissions based on Android version
         requestStoragePermissions();
 
-        requestWindowFeature(Window.FEATURE_INDETERMINATE_PROGRESS);
         setDefaultKeyMode(DEFAULT_KEYS_SEARCH_LOCAL);
 
-        // Initialize StorageManager with crash guard for AssertionError
-        try {
-            mScanner = StorageManager.getInstance(this);
-            mScanner.setHandler(mHandler);
-        } catch (AssertionError ae) {
-            Log.w(TAG, "AssertionError initializing StorageManager, skipping storage scan", ae);
-            mScanner = null;
-        }
-        if (mScanner != null) {
-            mScanner.checkExisting();
-        } else {
-            Log.w(TAG, "mScanner is null, skipping checkExisting()");
-        }
+        setContentView(R.layout.games_list);
+        Toolbar toolbar = findViewById(R.id.appbar);
+        setSupportActionBar(toolbar);
 
-        /** This part creates the list of Ifs */
-        Cursor cursor = managedQuery(Games.CONTENT_URI, PROJECTION, Games.PATH + " IS NOT NULL", null, null);
-        adapter = new SimpleCursorAdapter(this, android.R.layout.simple_list_item_2, cursor,
-                new String[]{Games.TITLE, Games.AUTHOR}, new int[]{android.R.id.text1, android.R.id.text2});
-        setListAdapter(adapter);
-
-        AppCompatDelegate delegate = AppCompatDelegate.create(this, this);
-        delegate.onCreate(savedInstanceState);
-        delegate.setContentView(R.layout.games_list);
-        //setContentView(R.layout.games_list);
-        Toolbar toolbar = (Toolbar)findViewById(R.id.appbar);
-        delegate.setSupportActionBar(toolbar);
-
-        findViewById(R.id.go_to_ifdb).setOnClickListener(this);
-        findViewById(R.id.go_to_prefs).setOnClickListener(this);
-        findViewById(R.id.download_preselected).setOnClickListener(this);
-        findViewById(R.id.add_games_button).setOnClickListener(this);
-
+        boolean checkUpgrade = false;
         SharedPreferences sharedPreferences = getSharedPreferences("shortcutPrefs", MODE_PRIVATE);
         SharedPreferences sharedShortcuts = getSharedPreferences("shortcuts", MODE_PRIVATE);
         SharedPreferences sharedShortcutIDs = getSharedPreferences("shortcutIDs", MODE_PRIVATE);
@@ -251,7 +169,6 @@ public class GamesList extends ListActivity implements OnClickListener, AppCompa
                 list.add(defaults[i]);
             Collections.sort(list);
 
-
             for (int i = 0; i < list.size(); i++) {
                 // Append a space to the stored command so default shortcuts include a trailing space
                 shortcutEditor.putString(list.get(i), list.get(i) + " ");
@@ -261,57 +178,19 @@ public class GamesList extends ListActivity implements OnClickListener, AppCompa
             shortcutIDEditor.commit();
             shortcutEditor.commit();
             prefEditor.commit();
-        }
-        else if (sharedPreferences.getBoolean("performUpgrade", true)) {
-            SharedPreferences.Editor prefEditor = sharedPreferences.edit();
-
-            File old = Paths.oldAppDirectory();
-            if (old.exists() && old.getPath() != Paths.appDirectory(this).getPath())
-            {
-                //copy covers
-                String oldCovers = new File(old,"covers").getPath();
-                File oldCoversFile = new File(oldCovers);
-                if (oldCoversFile.exists()) {
-                    // Ensure the destination directory exists
-                    File coverParent = Paths.coverDirectory(this).getParentFile();
-                    if (!coverParent.exists() && !coverParent.mkdirs()) {
-                        android.util.Log.w("GamesList", "Failed to create covers directory: " + coverParent.getAbsolutePath());
-                    } else {
-                        copyFileOrDirectory(oldCovers, coverParent.getPath());
-                    }
-                }
-
-                //copy existing games with state data
-                DatabaseHelper mOpenHelper = new DatabaseHelper(this);
-                SQLiteDatabase db = mOpenHelper.getWritableDatabase();
-                for (int i = 0; i < adapter.getCount(); i++) {
-                    Cursor c = (Cursor) adapter.getItem(i);
-                    String ifid = c.getString(1);
-                    String gamepath = c.getString(4);
-                    File oldgame = Paths.oldGameStateDir(gamepath, ifid);
-                    File newgame = Paths.gameStateDir(this, gamepath, ifid);
-                    File newsavegames = new File(newgame, "savegames");
-                    if (oldgame.exists() && !newsavegames.exists()) {
-                        copyFileOrDirectory(oldgame.getPath(), newgame.getParentFile().getPath());
-                    }
-                }
-            }
-
-            prefEditor.putBoolean("performUpgrade", false);
-            prefEditor.commit();
+        } else if (sharedPreferences.getBoolean("performUpgrade", true)) {
+            checkUpgrade = true;
         }
 
-        verifyIfDirectory(this);
-    }
-
-    public void onSupportActionModeStarted(androidx.appcompat.view.ActionMode mode) {}
-
-    public void onSupportActionModeFinished(androidx.appcompat.view.ActionMode mode) {}
-
-    @Nullable
-    public ActionMode onWindowStartingSupportActionMode(ActionMode.Callback callback)
-    {
-        return null;
+        if (savedInstanceState == null) {
+            GamesListFragment fragment = new GamesListFragment();
+            Bundle args = new Bundle();
+            args.putBoolean(ARG_CHECK_UPGRADE, checkUpgrade);
+            fragment.setArguments(args);
+            getSupportFragmentManager().beginTransaction()
+                    .replace(R.id.games_list_fragment, fragment, GAMES_LIST_FRAGMENT_TAG)
+                    .commit();
+        }
     }
 
     public static void copyFileOrDirectory(String srcDir, String dstDir) {
@@ -320,7 +199,7 @@ public class GamesList extends ListActivity implements OnClickListener, AppCompa
             if (!src.exists()) {
                 return; // Source doesn't exist, nothing to copy
             }
-            
+
             File dst = new File(dstDir, src.getName());
 
             if (src.isDirectory()) {
@@ -374,142 +253,328 @@ public class GamesList extends ListActivity implements OnClickListener, AppCompa
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         super.onCreateOptionsMenu(menu);
-        new MenuInflater(getApplication()).inflate(R.menu.menu_main, menu);
+        getMenuInflater().inflate(R.menu.menu_main, menu);
         return true;
     }
 
     @Override
-    public boolean onMenuItemSelected(int featureId, MenuItem item) {
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         Intent intent;
         switch (item.getNumericShortcut()) {
             case '1':
                 intent = new Intent(this, PreferencesActivity.class);
                 startActivity(intent);
-                break;
+                return true;
             case '2':
-                AlertDialog builder;
                 try {
-                    builder = DialogBuilder.showAboutDialog(this);
+                    DialogBuilder.showAboutDialog(this);
                 } catch (NameNotFoundException e) {
                     e.printStackTrace();
                 }
-                break;
+                return true;
         }
-        return super.onMenuItemSelected(featureId, item);
+        return super.onOptionsItemSelected(item);
     }
 
-    @Override
-    protected void onListItemClick(ListView l, View v, int position, long id) {
-        /** the id is not equal to the position, cause of the list is alphabetical sorted.
-         * We create an array, where the positions match the ids */
+    public static class GamesListFragment extends ListFragment
+            implements OnClickListener, LoaderManager.LoaderCallbacks<Cursor> {
+        private static final int GAMES_LOADER_ID = 0;
 
-        long ifIDs[] = new long[getListAdapter().getCount()];//array for the right order of the ifIDs (non-alphabetical order)
-
-        /** matching id of each IF to the position in ListView*/
-        for (int j = 0; j < getListAdapter().getCount(); j++) {
-            ifIDs[j] = getListView().getItemIdAtPosition(j);
-            //System.out.println(ifIDs[j]);
-        }
-
-        Intent i = new Intent(Intent.ACTION_VIEW, Games.uriOfId(id), this, GameDetails.class);
-        i.putExtra("position", position); //commit the position of the clicked item
-        i.putExtra("ifIDs", ifIDs); //commiting the array, where the positions matches the ids
-        startActivity(i);
-    }
-
-    private void startScan() {
-        if (!mScanner.alreadyScanning) {
-            setProgressBarIndeterminateVisibility(true);
-            mScanner.startScan();
-        }
-    }
-
-    private void startLookup() {
-        IFDb ifdb = IFDb.getInstance(getContentResolver());
-        ifdb.startLookup(this, new Handler() {
+        private StorageManager mScanner;
+        private final Handler mHandler = new Handler(Looper.getMainLooper()) {
             @Override
-            public void handleMessage(Message msg) {
-                Toast.makeText(GamesList.this, R.string.ifdb_connection_error, Toast.LENGTH_LONG).show();
-            }
-        });
-    }
-
-    @Override
-    public void onClick(View v) {
-        int id = v.getId();
-        if (id == R.id.go_to_ifdb) {
-            startActivity(new Intent(Intent.ACTION_DEFAULT, Uri.parse("http://ifdb.tads.org")));
-        } else if (id == R.id.download_preselected) {
-            downloadPreselected();
-        } else if (id == R.id.go_to_prefs) {
-            startActivity(new Intent(this, PreferencesActivity.class));
-        } else if (id == R.id.add_games_button) {
-            openDocumentPicker();
-        }
-    }
-
-    private void openDocumentPicker() {
-        Intent intent = new Intent(this, DocumentPickerActivity.class);
-        startActivity(intent);
-    }
-
-    private void downloadPreselected() {
-        downloadCancelled = false;
-
-        progressDialog = new ProgressDialog(this);
-        progressDialog.setTitle(R.string.please_wait);
-        progressDialog.setMessage(getString(R.string.downloading_stories));
-        progressDialog.setCancelable(true);
-        progressDialog.setOnCancelListener(
-                new OnCancelListener() {
-                    @Override
-                    public void onCancel(DialogInterface dialog) {
-                        synchronized (downloadThread) {
-                            downloadCancelled = true;
-                        }
-                        downloadThread.interrupt();
-                    }
+            public void handleMessage(@NonNull Message msg) {
+                switch (msg.what) {
+                    case StorageManager.DONE:
+                        startLookup();
+                        break;
                 }
-        );
-        progressDialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
-        progressDialog.setMax(BEGINNER_GAMES.length);
-        progressDialog.show();
-
-        final Context c = this;
-        downloadThread = new Thread() {
-            @Override
-            public void run() {
-                int i = 0;
-                for (String s : BEGINNER_GAMES) {
-                    synchronized (this) {
-                        if (downloadCancelled)
-                            return;
-                    }
-                    try {
-                        final URL u = new URL(s);
-                        final String fileName = Uri.parse(s).getLastPathSegment();
-                        Utils.copyStream(u.openStream(), new FileOutputStream(new File(Paths.ifDirectory(c), fileName)));
-                    } catch (MalformedURLException e) {
-                        Log.e(TAG, "malformed URL when fetching " + s, e);
-                    } catch (FileNotFoundException e) {
-                        Log.e(TAG, "file not found when fetching " + s, e);
-                    } catch (IOException e) {
-                        Log.e(TAG, "I/O error when fetching " + s, e);
-                    }
-                    progressDialog.setProgress(++i);
-                }
-
-                try {
-                    mScanner.scan(Paths.ifDirectory(c));
-                    IFDb.getInstance(getContentResolver()).lookupGames(c);
-                } catch (IOException e) {
-                    Log.e(TAG, "I/O error when fetching metadata", e);
-                }
-
-                progressDialog.dismiss();
             }
         };
 
-        downloadThread.start();
+        private ProgressDialog progressDialog;
+        private Thread downloadThread;
+        protected boolean downloadCancelled;
+        private SimpleCursorAdapter adapter;
+        private boolean mUpgradeChecked;
+
+        @Override
+        public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                                 @Nullable Bundle savedInstanceState) {
+            return inflater.inflate(R.layout.fragment_games_list, container, false);
+        }
+
+        @Override
+        public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+            super.onViewCreated(view, savedInstanceState);
+
+            Context context = requireContext();
+
+            // Initialize StorageManager with crash guard for AssertionError
+            try {
+                mScanner = StorageManager.getInstance(context);
+                mScanner.setHandler(mHandler);
+            } catch (AssertionError ae) {
+                Log.w(TAG, "AssertionError initializing StorageManager, skipping storage scan", ae);
+                mScanner = null;
+            }
+            if (mScanner != null) {
+                mScanner.checkExisting();
+            } else {
+                Log.w(TAG, "mScanner is null, skipping checkExisting()");
+            }
+
+            /** This part creates the list of Ifs */
+            adapter = new SimpleCursorAdapter(context, android.R.layout.simple_list_item_2, null,
+                    new String[]{Games.TITLE, Games.AUTHOR}, new int[]{android.R.id.text1, android.R.id.text2}, 0);
+            setListAdapter(adapter);
+
+            view.findViewById(R.id.go_to_ifdb).setOnClickListener(this);
+            view.findViewById(R.id.go_to_prefs).setOnClickListener(this);
+            view.findViewById(R.id.download_preselected).setOnClickListener(this);
+            view.findViewById(R.id.add_games_button).setOnClickListener(this);
+
+            LoaderManager.getInstance(this).initLoader(GAMES_LOADER_ID, null, this);
+        }
+
+        @Override
+        public void onResume() {
+            super.onResume();
+            verifyIfDirectory(requireContext());
+        }
+
+        @NonNull
+        @Override
+        public Loader<Cursor> onCreateLoader(int id, @Nullable Bundle args) {
+            return new CursorLoader(
+                    requireContext(),
+                    Games.CONTENT_URI,
+                    PROJECTION,
+                    Games.PATH + " IS NOT NULL",
+                    null,
+                    null
+            );
+        }
+
+        @Override
+        public void onLoadFinished(@NonNull Loader<Cursor> loader, Cursor data) {
+            adapter.swapCursor(data);
+            Context context = getContext();
+            if (context == null) {
+                return;
+            }
+            if (!mUpgradeChecked) {
+                mUpgradeChecked = true;
+                Bundle args = getArguments();
+                if (args != null && args.getBoolean(ARG_CHECK_UPGRADE, false)) {
+                    performUpgrade(context);
+                }
+            }
+            verifyIfDirectory(context);
+        }
+
+        @Override
+        public void onLoaderReset(@NonNull Loader<Cursor> loader) {
+            adapter.swapCursor(null);
+        }
+
+        private void performUpgrade(Context context) {
+            SharedPreferences sharedPreferences = context.getSharedPreferences("shortcutPrefs", Context.MODE_PRIVATE);
+            if (!sharedPreferences.getBoolean("performUpgrade", true)) {
+                return;
+            }
+            SharedPreferences.Editor prefEditor = sharedPreferences.edit();
+
+            File old = Paths.oldAppDirectory();
+            if (old.exists() && !old.getPath().equals(Paths.appDirectory(context).getPath())) {
+                //copy covers
+                String oldCovers = new File(old, "covers").getPath();
+                File oldCoversFile = new File(oldCovers);
+                if (oldCoversFile.exists()) {
+                    // Ensure the destination directory exists
+                    File coverParent = Paths.coverDirectory(context).getParentFile();
+                    if (!coverParent.exists() && !coverParent.mkdirs()) {
+                        Log.w("GamesList", "Failed to create covers directory: " + coverParent.getAbsolutePath());
+                    } else {
+                        copyFileOrDirectory(oldCovers, coverParent.getPath());
+                    }
+                }
+
+                //copy existing games with state data
+                for (int i = 0; i < adapter.getCount(); i++) {
+                    Cursor c = (Cursor) adapter.getItem(i);
+                    String ifid = c.getString(1);
+                    String gamepath = c.getString(4);
+                    File oldgame = Paths.oldGameStateDir(gamepath, ifid);
+                    File newgame = Paths.gameStateDir(context, gamepath, ifid);
+                    File newsavegames = new File(newgame, "savegames");
+                    if (oldgame.exists() && !newsavegames.exists()) {
+                        copyFileOrDirectory(oldgame.getPath(), newgame.getParentFile().getPath());
+                    }
+                }
+            }
+
+            prefEditor.putBoolean("performUpgrade", false);
+            prefEditor.commit();
+        }
+
+        void verifyIfDirectory(Context c) {
+            View root = getView();
+            if (root != null) {
+                if (Paths.isIfDirectoryValid(c)) {
+                    root.findViewById(R.id.go_to_prefs).setVisibility(View.INVISIBLE);
+                    root.findViewById(R.id.go_to_prefs_msg).setVisibility(View.INVISIBLE);
+                    root.findViewById(R.id.go_to_ifdb).setVisibility(View.VISIBLE);
+                    root.findViewById(R.id.go_to_ifdb_msg).setVisibility(View.VISIBLE);
+                    root.findViewById(R.id.download_preselected).setVisibility(View.VISIBLE);
+                } else {
+                    root.findViewById(R.id.go_to_prefs).setVisibility(View.VISIBLE);
+                    root.findViewById(R.id.go_to_prefs_msg).setVisibility(View.VISIBLE);
+                    root.findViewById(R.id.go_to_ifdb).setVisibility(View.INVISIBLE);
+                    root.findViewById(R.id.go_to_ifdb_msg).setVisibility(View.INVISIBLE);
+                    root.findViewById(R.id.download_preselected).setVisibility(View.INVISIBLE);
+                }
+            }
+
+            /** deletes all Ifs, which are not in the current Path, in other words, it delets the
+             * Ifs from the older Directory*/
+            if (adapter != null) {
+                DatabaseHelper mOpenHelper = new DatabaseHelper(c);
+                SQLiteDatabase db = mOpenHelper.getWritableDatabase();
+                for (int i = 0; i < adapter.getCount(); i++) {
+                    Cursor cur = (Cursor) adapter.getItem(i);
+                    if (!Pattern.matches(".*" + Paths.ifDirectory(c) + ".*", cur.getString(4))) {
+                        db.execSQL("delete from games where ifid = '" + cur.getString(1) + "'");
+                    }
+                }
+                db.close();
+            }
+
+            /** helps to refresh the View, when come back from preferences */
+            startScan();
+        }
+
+        @Override
+        public void onListItemClick(@NonNull ListView l, @NonNull View v, int position, long id) {
+            /** the id is not equal to the position, cause of the list is alphabetical sorted.
+             * We create an array, where the positions match the ids */
+
+            long ifIDs[] = new long[requireListAdapter().getCount()];//array for the right order of the ifIDs (non-alphabetical order)
+
+            /** matching id of each IF to the position in ListView*/
+            for (int j = 0; j < requireListAdapter().getCount(); j++) {
+                ifIDs[j] = getListView().getItemIdAtPosition(j);
+            }
+
+            Intent i = new Intent(Intent.ACTION_VIEW, Games.uriOfId(id), requireContext(), GameDetails.class);
+            i.putExtra("position", position); //commit the position of the clicked item
+            i.putExtra("ifIDs", ifIDs); //commiting the array, where the positions matches the ids
+            startActivity(i);
+        }
+
+        private void startScan() {
+            if (mScanner != null && !mScanner.alreadyScanning) {
+                mScanner.startScan();
+            }
+        }
+
+        private void startLookup() {
+            Activity activity = getActivity();
+            if (activity == null) {
+                return;
+            }
+            IFDb ifdb = IFDb.getInstance(activity.getContentResolver());
+            ifdb.startLookup(activity, new Handler(Looper.getMainLooper()) {
+                @Override
+                public void handleMessage(@NonNull Message msg) {
+                    Context context = getContext();
+                    if (context != null) {
+                        Toast.makeText(context, R.string.ifdb_connection_error, Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
+        }
+
+        @Override
+        public void onClick(View v) {
+            int id = v.getId();
+            if (id == R.id.go_to_ifdb) {
+                startActivity(new Intent(Intent.ACTION_DEFAULT, Uri.parse("http://ifdb.tads.org")));
+            } else if (id == R.id.download_preselected) {
+                downloadPreselected();
+            } else if (id == R.id.go_to_prefs) {
+                startActivity(new Intent(requireContext(), PreferencesActivity.class));
+            } else if (id == R.id.add_games_button) {
+                openDocumentPicker();
+            }
+        }
+
+        private void openDocumentPicker() {
+            Intent intent = new Intent(requireContext(), DocumentPickerActivity.class);
+            startActivity(intent);
+        }
+
+        private void downloadPreselected() {
+            downloadCancelled = false;
+
+            final Activity activity = requireActivity();
+            progressDialog = new ProgressDialog(activity);
+            progressDialog.setTitle(R.string.please_wait);
+            progressDialog.setMessage(getString(R.string.downloading_stories));
+            progressDialog.setCancelable(true);
+            progressDialog.setOnCancelListener(
+                    new OnCancelListener() {
+                        @Override
+                        public void onCancel(DialogInterface dialog) {
+                            synchronized (downloadThread) {
+                                downloadCancelled = true;
+                            }
+                            downloadThread.interrupt();
+                        }
+                    }
+            );
+            progressDialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+            progressDialog.setMax(BEGINNER_GAMES.length);
+            progressDialog.show();
+
+            final Context c = activity.getApplicationContext();
+            downloadThread = new Thread() {
+                @Override
+                public void run() {
+                    int i = 0;
+                    for (String s : BEGINNER_GAMES) {
+                        synchronized (this) {
+                            if (downloadCancelled)
+                                return;
+                        }
+                        try {
+                            final URL u = new URL(s);
+                            final String fileName = Uri.parse(s).getLastPathSegment();
+                            Utils.copyStream(u.openStream(), new FileOutputStream(new File(Paths.ifDirectory(c), fileName)));
+                        } catch (MalformedURLException e) {
+                            Log.e(TAG, "malformed URL when fetching " + s, e);
+                        } catch (FileNotFoundException e) {
+                            Log.e(TAG, "file not found when fetching " + s, e);
+                        } catch (IOException e) {
+                            Log.e(TAG, "I/O error when fetching " + s, e);
+                        }
+                        progressDialog.setProgress(++i);
+                    }
+
+                    try {
+                        if (mScanner != null) {
+                            mScanner.scan(Paths.ifDirectory(c));
+                        }
+                        IFDb.getInstance(c.getContentResolver()).lookupGames(c);
+                    } catch (IOException e) {
+                        Log.e(TAG, "I/O error when fetching metadata", e);
+                    }
+
+                    progressDialog.dismiss();
+                }
+            };
+
+            downloadThread.start();
+        }
     }
 }
