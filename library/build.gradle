@@ -6,7 +6,6 @@ android {
 
     defaultConfig {
         minSdk = 21
-        targetSdk = 36
     }
 
     buildTypes {
@@ -14,6 +13,12 @@ android {
             minifyEnabled false
             //proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.txt'
         }
+    }
+    lint {
+        targetSdk = 36
+    }
+    testOptions {
+        targetSdk = 36
     }
 }
 
