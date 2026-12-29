@@ -19,18 +19,6 @@
 
 package org.andglkmod.hunkypunk;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
-import java.util.ArrayList;
-
-import org.andglkmod.glk.Glk;
-import org.andglkmod.glk.Window;
-import org.andglkmod.glk.TextBufferWindow;
-
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -42,7 +30,6 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Parcelable;
 import android.preference.PreferenceManager;
 import android.util.Log;
 import android.view.Menu;
@@ -51,6 +38,18 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+
+import org.andglkmod.glk.Glk;
+import org.andglkmod.glk.TextBufferWindow;
+import org.andglkmod.glk.Window;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.util.ArrayList;
 
 public class Interpreter extends Activity {
     private static final String TAG = "hunkypunk.Interpreter";
@@ -175,29 +174,27 @@ public class Interpreter extends Activity {
         final File ws = getWindowStates();
         if (ws.exists()) try {
             final FileInputStream fis = new FileInputStream(ws);
-            if (fis != null) {
-                final ObjectInputStream ois = new ObjectInputStream(fis);
-                Glk.getInstance().onSelect(new Runnable() {
-                    @Override
-                    public void run() {
-                        Glk.getInstance().waitForUi(new Runnable() {
-                            public void run() {
-                                Window w = null;
-                                try {
-                                    while ((w = Window.iterate(w)) != null) {
-                                        w.readState(ois);
-                                        w.flush();
-                                    }
-                                    ois.close();
-                                    fis.close();
-                                } catch (IOException e) {
-                                    Log.w(TAG, "error while reading window states", e);
+            final ObjectInputStream ois = new ObjectInputStream(fis);
+            Glk.getInstance().onSelect(new Runnable() {
+                @Override
+                public void run() {
+                    Glk.getInstance().waitForUi(new Runnable() {
+                        public void run() {
+                            Window w = null;
+                            try {
+                                while ((w = Window.iterate(w)) != null) {
+                                    w.readState(ois);
+                                    w.flush();
                                 }
+                                ois.close();
+                                fis.close();
+                            } catch (IOException e) {
+                                Log.w(TAG, "error while reading window states", e);
                             }
-                        });
-                    }
-                });
-            }
+                        }
+                    });
+                }
+            });
         } catch (IOException e) {
             Log.e(TAG, "error while opening window state stream", e);
         }
@@ -269,12 +266,12 @@ public class Interpreter extends Activity {
         } catch (Exception e) {
         }
 
-        String fontName = prefs.getString("fontFileName", "Droid Serif (default)"); //returns the Svalue in "fontfileName"-preference and otherwise "DSerif"
+        //returns the Svalue in "fontfileName"-preference and otherwise "DSerif"
         //debugging msg
         //if (TextBufferWindow.DefaultFontName == null)
         //			Toast.makeText(getApplicationContext(), "Font " + fontName + " set.",Toast.LENGTH_LONG).show();
 
-        TextBufferWindow.DefaultFontName = fontName;
+        TextBufferWindow.DefaultFontName = prefs.getString("fontFileName", "Droid Serif (default)");
 
         if (TextBufferWindow.DefaultFontSize != fontSize) {
             //(TextBufferWindow.DefaultFontPath == null

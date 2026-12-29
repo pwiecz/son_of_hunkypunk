@@ -19,14 +19,6 @@
 
 package org.andglkmod.hunkypunk;
 
-import java.io.File;
-import java.io.RandomAccessFile;
-
-import org.andglkmod.hunkypunk.HunkyPunk.Games;
-import org.andglkmod.hunkypunk.R.id;
-import org.andglkmod.ifdb.IFDb;
-import org.andglkmod.glk.Utils;
-
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.ProgressDialog;
@@ -39,7 +31,6 @@ import android.content.pm.PackageManager.NameNotFoundException;
 import android.database.ContentObserver;
 import android.database.Cursor;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Message;
@@ -60,11 +51,20 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+
 import androidx.annotation.Nullable;
-import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.app.AppCompatCallback;
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
+
+import org.andglkmod.glk.Utils;
+import org.andglkmod.hunkypunk.HunkyPunk.Games;
+import org.andglkmod.hunkypunk.R.id;
+import org.andglkmod.ifdb.IFDb;
+
+import java.io.File;
+import java.io.RandomAccessFile;
 
 public class GameDetails extends Activity implements OnClickListener,AppCompatCallback {
     private static final String TAG = "hunkypunk.GameDetails";
@@ -72,7 +72,7 @@ public class GameDetails extends Activity implements OnClickListener,AppCompatCa
     private static final String[] PROJECTION = {
             Games._ID, Games.IFID, Games.TITLE, Games.HEADLINE, Games.AUTHOR, Games.DESCRIPTION,
             Games.FIRSTPUBLISHED, Games.GENRE, Games.GROUP, Games.SERIES, Games.SERIESNUMBER, Games.FORGIVENESS,
-            Games.LANGUAGE, Games.LOOKED_UP, Games.PATH, Games.LOOKUP_ATTEMPTS
+            Games.LANGUAGE, Games.LOOKED_UP, Games.PATH
     };
     private static final int IFID = 1;
     private static final int TITLE = 2;
@@ -363,17 +363,12 @@ public class GameDetails extends Activity implements OnClickListener,AppCompatCa
         mGameFile = new File(mQuery.getString(PATH));
 
         String terp = getTerp();
-        sb.append("Interpreter: ");
-        sb.append(terp);
-        sb.append('\n');
+        sb.append("Interpreter: ").append(terp).append('\n');
 
         if (terp.compareTo("frotz") == 0 || terp.compareTo("nitfol") == 0) {
-            sb.append("ZCode Version: ");
-            sb.append(getZcodeVersion());
-            sb.append('\n');
+            sb.append("ZCode Version: ").append(getZcodeVersion()).append('\n');
         }
-        sb.append("IFID: "+mGameIfid);
-        sb.append('\n');
+        sb.append("IFID: ").append(mGameIfid).append('\n');
 
         final int len = sb.length();
         if (len != 0)
@@ -440,8 +435,8 @@ public class GameDetails extends Activity implements OnClickListener,AppCompatCa
         String ext = Utils.getFileExtension(mGameFile).toLowerCase();
         ext = "|" + ext + "|";
 
-        if ("|ulx|blb|blorb|glb|gblorb|".indexOf(ext) > -1) return "git";
-        else if ("|gam|t2|t3|".indexOf(ext) > -1) return "tads";
+        if ("|ulx|blb|blorb|glb|gblorb|".contains(ext)) return "git";
+        else if ("|gam|t2|t3|".contains(ext)) return "tads";
         else /* *.z[1-9] dat zcode zblorb zblb */
             return (getZcodeVersion().compareTo("6") == 0) ? "nitfol" : "frotz";
     }
@@ -462,7 +457,7 @@ public class GameDetails extends Activity implements OnClickListener,AppCompatCa
 
         //System.out.println(getResources().getDisplayMetrics().widthPixels +"|" + getResources().getDisplayMetrics().densityDpi);
         //TODO Get minimum IFs supported screen size from game file
-        float screen = getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().densityDpi;
+        float screen = (float) getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().densityDpi;
         //System.out.println(mGameIfid + "|" + screen);
         if (mGameIfid.equals("ZCODE-2-951203-A9FD") && screen <= 2.7f && !getBookmark().exists()) {
             //tested up to 2.54 = 540/213 then jumps to 3.38 = 540/160
@@ -541,13 +536,8 @@ public class GameDetails extends Activity implements OnClickListener,AppCompatCa
     }
 
     private void rotateDialog(final Intent intent) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.HONEYCOMB) {
-            AlertDialog.Builder rotateDialog = new AlertDialog.Builder(this);
-            setUpAlertTheatre(rotateDialog, intent);
-        } else {
-            AlertDialog.Builder rotateDialog = new AlertDialog.Builder(this, android.R.style.Theme_Dialog);
-            setUpAlertTheatre(rotateDialog, intent);
-        }
+        AlertDialog.Builder rotateDialog = new AlertDialog.Builder(this, android.R.style.Theme_Dialog);
+        setUpAlertTheatre(rotateDialog, intent);
     }
 
     private void setUpAlertTheatre(AlertDialog.Builder rotateDialog, final Intent intent) {

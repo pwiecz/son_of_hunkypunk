@@ -25,8 +25,8 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.text.SpannableString;
-import android.text.util.Linkify;
 import android.text.method.LinkMovementMethod;
+import android.text.util.Linkify;
 import android.util.TypedValue;
 import android.widget.TextView;
 
@@ -85,7 +85,7 @@ public class DialogBuilder {
     }
 
 
-    public static AlertDialog showShortcutHelpDialog(Context context) {
+    public static void showShortcutHelpDialog(Context context) {
         String aboutTitle = "Shortcuts Help";
 
         String aboutText = "\n";
@@ -127,6 +127,5 @@ public class DialogBuilder {
         tv.setMovementMethod(LinkMovementMethod.getInstance());
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, tvDefault.getTextSize());
 
-        return d;
     }
 }

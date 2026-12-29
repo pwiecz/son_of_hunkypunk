@@ -19,11 +19,11 @@
 
 package org.andglkmod.hunkypunk;
 
-import java.io.File;
-
 import android.content.Context;
 import android.net.Uri;
 import android.provider.BaseColumns;
+
+import java.io.File;
 
 public final class HunkyPunk {
 

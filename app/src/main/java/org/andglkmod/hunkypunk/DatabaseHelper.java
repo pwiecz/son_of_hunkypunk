@@ -19,11 +19,11 @@
 
 package org.andglkmod.hunkypunk;
 
-import org.andglkmod.hunkypunk.HunkyPunk.Games;
-
 import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+
+import org.andglkmod.hunkypunk.HunkyPunk.Games;
 
 public class DatabaseHelper extends SQLiteOpenHelper {
 	private static final String DATABASE_NAME = "hunky_punk.db";

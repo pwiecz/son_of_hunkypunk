@@ -5,10 +5,6 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.os.Bundle;
-import com.google.android.material.snackbar.Snackbar;
-import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.app.AppCompatDelegate;
-import androidx.appcompat.widget.Toolbar;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
@@ -25,9 +21,16 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
+import androidx.appcompat.widget.Toolbar;
+
+import com.google.android.material.snackbar.Snackbar;
 import com.mobeta.android.dslv.DragSortListView;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 
 
@@ -38,11 +41,10 @@ public class ShortcutPreferencesActivity extends AppCompatActivity {
 
     private ShortcutItemAdapter adapter;
     private DragSortListView listView;
-    private ArrayList<ShortcutItem> list;
     private Context mContext;
     private Menu mMenu;
 
-    private DragSortListView.DropListener onDrop =
+    private final DragSortListView.DropListener onDrop =
             new DragSortListView.DropListener() {
                 @Override
                 public void drop(int from, int to) {
@@ -55,7 +57,7 @@ public class ShortcutPreferencesActivity extends AppCompatActivity {
                 }
             };
 
-    private DragSortListView.RemoveListener onRemove =
+    private final DragSortListView.RemoveListener onRemove =
             new DragSortListView.RemoveListener() {
                 @Override
                 public void remove(final int which) {
@@ -127,7 +129,7 @@ public class ShortcutPreferencesActivity extends AppCompatActivity {
                 findViewById(android.R.id.list));
 
         mContext = this;
-        list = new ArrayList<ShortcutItem>();
+        ArrayList<ShortcutItem> list = new ArrayList<ShortcutItem>();
 
         for (int i = 0; i < sharedShortcutIDs.getAll().size(); i++) {
             String title = sharedShortcutIDs.getString(i + "", "");
@@ -253,7 +255,7 @@ public class ShortcutPreferencesActivity extends AppCompatActivity {
                                 inputTitle.setText(nTitle);
                                 inputCommand.setText(nCommand);
 
-                                if (!nTitle.equals("") && !nCommand.equals("")) {
+                                if (!nTitle.isEmpty() && !nCommand.isEmpty()) {
                                     if (checkBox.isChecked()) {
                                         if (!nCommand.endsWith("$"))
                                             nCommand += "$";
@@ -340,9 +342,7 @@ public class ShortcutPreferencesActivity extends AppCompatActivity {
         shortcutIDEditor.clear();
 
         String[] defaults = new String[]{"look", "examine", "take", "inventory", "ask", "drop", "tell", "again", "open", "close", "give", "show"};
-        ArrayList<String> list = new ArrayList<String>();
-        for (int i = 0; i < defaults.length; i++)
-            list.add(defaults[i]);
+        ArrayList<String> list = new ArrayList<String>(Arrays.asList(defaults));
         Collections.sort(list);
 
         for (int i = 0; i < list.size(); i++) {
@@ -529,7 +529,7 @@ public class ShortcutPreferencesActivity extends AppCompatActivity {
                         inputCommand.setText(nCommand);
                         ShortcutItem shortcutItem = new ShortcutItem();
 
-                        if (!nTitle.equals("") && !nCommand.equals("")) {
+                        if (!nTitle.isEmpty() && !nCommand.isEmpty()) {
                             if (checkBox.isChecked()) {
                                 if (!nCommand.endsWith("$"))
                                     nCommand += "$";
@@ -553,7 +553,7 @@ public class ShortcutPreferencesActivity extends AppCompatActivity {
         dialog.show();
     }
 
-    public class ShortcutItem {
+    public static class ShortcutItem {
         private String title;
         private String command;
 
@@ -588,11 +588,12 @@ public class ShortcutPreferencesActivity extends AppCompatActivity {
             super(ShortcutPreferencesActivity.this, R.layout.shortcut_list_item, R.id.title, list);
         }
 
+        @NonNull
         @Override
-        public View getView(int position, View convertView, ViewGroup parent) {
+        public View getView(int position, View convertView, @NonNull ViewGroup parent) {
             View v = super.getView(position, convertView, parent);
 
-            if (v != convertView && v != null) {
+            if (v != convertView) {
                 ViewHolder holder = new ViewHolder();
 
                 TextView titleView = (TextView) v.findViewById(R.id.title);
@@ -617,7 +618,7 @@ public class ShortcutPreferencesActivity extends AppCompatActivity {
         }
     }
 
-    public class ViewHolder {
+    public static class ViewHolder {
         public TextView title;
         public TextView command;
     }

@@ -29,9 +29,6 @@ public class GameDataDirFilter implements FileFilter
 	
 	public boolean accept(File file)
 	{
-		if (file.getName().endsWith(ifid))
-			return true;
-		else
-			return false;
+        return file.getName().endsWith(ifid);
 	}
 }

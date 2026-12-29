@@ -23,14 +23,13 @@ import android.app.Activity;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
-import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
-import androidx.annotation.Nullable;
-import androidx.appcompat.app.AppCompatActivity;
 import android.util.Log;
 import android.widget.Toast;
+
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatActivity;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -67,10 +66,10 @@ public class DocumentPickerActivity extends AppCompatActivity {
     }
 
     private void openFilePicker() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+        {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            
+
             // Set specific MIME types for better filtering
             String[] mimeTypes = {
                 "application/octet-stream",     // General binary files
@@ -81,19 +80,10 @@ public class DocumentPickerActivity extends AppCompatActivity {
             };
             intent.setType("*/*");
             intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
-            
+
             // Allow multiple files selection on newer Android versions
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                startActivityForResult(intent, PICK_MULTIPLE_GAME_FILES_REQUEST);
-            } else {
-                startActivityForResult(intent, PICK_GAME_FILE_REQUEST);
-            }
-        } else {
-            // Fallback for older Android versions
-            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-            intent.setType("*/*");
-            startActivityForResult(intent, PICK_GAME_FILE_REQUEST);
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            startActivityForResult(intent, PICK_MULTIPLE_GAME_FILES_REQUEST);
         }
     }
 

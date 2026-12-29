@@ -19,8 +19,6 @@
 
 package org.andglkmod.hunkypunk;
 
-import java.util.ArrayList;
-
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -42,6 +40,8 @@ import androidx.preference.PreferenceScreen;
 import androidx.preference.SwitchPreference;
 
 import org.andglkmod.glk.Glk;
+
+import java.util.ArrayList;
 
 
 public class PreferencesActivity extends AppCompatActivity {

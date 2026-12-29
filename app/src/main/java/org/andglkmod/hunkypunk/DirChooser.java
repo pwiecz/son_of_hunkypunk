@@ -2,8 +2,6 @@ package org.andglkmod.hunkypunk;
 
 import android.app.AlertDialog;
 import android.app.Dialog;
-import android.app.DialogFragment;
-import android.app.FragmentManager;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
@@ -17,6 +15,10 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
+import androidx.fragment.app.DialogFragment;
+import androidx.fragment.app.FragmentManager;
+
 import java.io.File;
 import java.io.FileFilter;
 import java.io.IOException;
@@ -28,13 +30,14 @@ public class DirChooser extends DialogFragment {
     private ListView list;
 
     private File currentPath;
-    private String[] extension = new String[]{".z1", ".z2", ".z3", ".z4", ".z5", ".z6", ".z7", ".z8", ".zblorb", ".zlb", ".t2", ".t3", ".gam"};
+    private final String[] extension = new String[]{".z1", ".z2", ".z3", ".z4", ".z5", ".z6", ".z7", ".z8", ".zblorb", ".zlb", ".t2", ".t3", ".gam"};
 
     @Override
-    public void show(FragmentManager manager, String tag) {
+    public void show(@NonNull FragmentManager manager, String tag) {
         super.show(manager, tag);
     }
 
+    @NonNull
     public Dialog onCreateDialog(Bundle savedInstanceState) {
         list = new ListView(getActivity());
         builder = new AlertDialog.Builder(getActivity());
@@ -55,7 +58,7 @@ public class DirChooser extends DialogFragment {
 
         builder.setPositiveButton("OK", new DialogInterface.OnClickListener() {
             public void onClick(DialogInterface dialog, int which) {
-                /** sets the just selected directory and push to SharedPreferneces */
+                // sets the just selected directory and push to SharedPreferences
                 Paths.setIfDirectory(currentPath);
                 SharedPreferences sharedPrefs = getActivity().getSharedPreferences("ifPath", Context.MODE_PRIVATE);
                 SharedPreferences.Editor editor = sharedPrefs.edit();
@@ -103,18 +106,16 @@ public class DirChooser extends DialogFragment {
                 }
             });
 
-            /** filters all Files, which don't support any extension */
+            // filters all Files, which don't support any extension
             File[] files = path.listFiles(new FileFilter() {
                 @Override
                 public boolean accept(File file) {
                     if (!file.isDirectory()) {
                         if (!file.canRead() || file.getName().startsWith(".")) {
                             return false;
-                        } else if (extension == null) {
-                            return true;
                         } else {
-                            for (int i = 0; i < extension.length; i++) {
-                                if (file.getName().toLowerCase().endsWith(extension[i]))
+                            for (String s : extension) {
+                                if (file.getName().toLowerCase().endsWith(s))
                                     return true;
                             }
                             return false;
@@ -156,8 +157,9 @@ public class DirChooser extends DialogFragment {
             builder.setTitle(currentPath.getPath());
             list.setAdapter(new ArrayAdapter<String>(getActivity(),
                     android.R.layout.simple_list_item_1, fileList) {
+                @NonNull
                 @Override
-                public View getView(int pos, View view, ViewGroup parent) {
+                public View getView(int pos, View view, @NonNull ViewGroup parent) {
                     view = super.getView(pos, view, parent);
                     ((TextView) view).setSingleLine(true);
                     return view;

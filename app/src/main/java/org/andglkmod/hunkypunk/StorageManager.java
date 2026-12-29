@@ -19,28 +19,28 @@
 
 package org.andglkmod.hunkypunk;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.FileInputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.io.IOException;
-import java.util.Arrays;
-
-import org.andglkmod.babel.Babel;
-import org.andglkmod.glk.Utils;
-import org.andglkmod.hunkypunk.HunkyPunk.Games;
-
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Message;
 import android.util.Log;
-import android.database.sqlite.SQLiteDatabase;
+
+import org.andglkmod.babel.Babel;
+import org.andglkmod.glk.Utils;
+import org.andglkmod.hunkypunk.HunkyPunk.Games;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.Arrays;
 
 public class StorageManager {
 	public static final int DONE = 0;
@@ -58,8 +58,8 @@ public class StorageManager {
 
 	private final ContentResolver mContentResolver;
 	private Handler mHandler;
-	private DatabaseHelper mOpenHelper;
-	private Context mContext;
+	private final DatabaseHelper mOpenHelper;
+	private final Context mContext;
 	
 	private StorageManager(Context context) {
 		mContext = context;
@@ -106,13 +106,11 @@ public class StorageManager {
 		Uri uri = Uri.withAppendedPath(Games.CONTENT_URI, ifid);
 		Cursor query = mContentResolver.query(uri, PROJECTION, null, null, null);		
 		if (query != null) {
-			try {
-				if (query.getCount() == 1 && query.moveToNext()) {
-					path = query.getString(PATH);
-				}
-			} finally {
-				query.close();
-			}
+            try (query) {
+                if (query.getCount() == 1 && query.moveToNext()) {
+                    path = query.getString(PATH);
+                }
+            }
 		}
 		return path;
 	}
@@ -221,9 +219,9 @@ public class StorageManager {
 		db.execSQL("delete from games where ifid = '"+ifid+"'");
 	}
 
-	private String checkFile(File f) throws IOException {
+	private void checkFile(File f) throws IOException {
 		if (f == null || !f.exists() || !f.canRead()) {
-			return null;
+			return;
 		}
 		
 		String ifid = null;
@@ -231,15 +229,15 @@ public class StorageManager {
 			ifid = Babel.examine(f);
 		} catch (Exception e) {
 			Log.w(TAG, "Failed to examine file: " + f, e);
-			return null;
+			return;
 		} catch (Error e) {
 			Log.e(TAG, "Native error examining file: " + f, e);
-			return null;
+			return;
 		}
 		
-		if (ifid == null) return null;
+		if (ifid == null) return;
 
-		return checkFile(f, ifid);
+		checkFile(f, ifid);
 	}
 	private String checkFile(File f, String ifid) throws IOException {
 		if (f == null || !f.exists() || !f.canRead()) {
@@ -286,24 +284,6 @@ public class StorageManager {
 		return ifid;
 	}
 
-	public void startCheckingFile(final File file) {
-		new Thread() {
-			@Override
-			public void run() {
-				try {
-					String ifid;
-					if ((ifid = checkFile(file)) != null) {
-						Message.obtain(mHandler, INSTALLED, ifid).sendToTarget();
-						return;
-					}
-				} catch (IOException e) {
-				}
-				
-				Message.obtain(mHandler, INSTALL_FAILED).sendToTarget();
-			}
-		}.run();
-	}
-
 	public boolean alreadyScanning = false;
 	public void startScan() {
 		alreadyScanning = true;
@@ -339,10 +319,11 @@ public class StorageManager {
 							ifid = Babel.examine(ftemp);
 						} catch (Exception e) {
 							Log.w(TAG, "Failed to examine temp file: " + ftemp, e);
-							ifid = null;
-						} catch (Error e) {
+                        } catch (Error e) {
 							Log.e(TAG, "Native error examining temp file: " + ftemp, e);
-							ifid = null;
+                        }
+						if (ifid == null) {
+							return;
 						}
 
 						//TODO: obtain terp from Babel
@@ -379,7 +360,7 @@ public class StorageManager {
 						return;
 					}
 				} catch (Exception e){
-					Log.i("HunkyPunk/StorageManager",e.toString());
+					Log.i(TAG, "HunkyPunk/StorageManager", e);
 				} finally {
 					if (scheme.equals(ContentResolver.SCHEME_CONTENT)) {
 						if (ftemp != null && ftemp.exists()) ftemp.delete();
@@ -391,8 +372,8 @@ public class StorageManager {
 			}
 		}.start();
 	}
-	//added for Swipe
-	//creates an array with pathes of all games
+	// added for Swipe
+	// creates an array with paths of all games
 	public File[] getFiles(File dir) {
 		return (dir.listFiles());
 	}
@@ -422,13 +403,11 @@ public class StorageManager {
 			Cursor query = mContentResolver.query(uri, PROJECTION2, null, null, null);
 
 			if (query != null) {
-				try {
-					if (query.moveToFirst()) {
-						gameArray[i] = query.getString(3);
-					}
-				} finally {
-					query.close();
-				}
+                try (query) {
+                    if (query.moveToFirst()) {
+                        gameArray[i] = query.getString(3);
+                    }
+                }
 			}
 		}
 		Arrays.sort(gameArray);
@@ -453,14 +432,12 @@ public class StorageManager {
 				Uri uri = Uri.withAppendedPath(Games.CONTENT_URI, path);
 				Cursor query = mContentResolver.query(uri, PROJECTION3, null, null, null);
 				if (query != null) {
-					try {
-						if (query.moveToFirst()) {
-							if (query.getString(1).equals(gameTitle))
-								ifIdArray[i] = query.getString(0);
-						}
-					} finally {
-						query.close();
-					}
+                    try (query) {
+                        if (query.moveToFirst()) {
+                            if (query.getString(1).equals(gameTitle))
+                                ifIdArray[i] = query.getString(0);
+                        }
+                    }
 				}
 			}
 

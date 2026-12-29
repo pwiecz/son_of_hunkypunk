@@ -19,11 +19,10 @@
 
 package org.andglkmod.hunkypunk;
 
+import android.content.Context;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
-import android.content.Context;
-import android.widget.Toast;
 
 import java.io.File;
 
@@ -57,12 +56,6 @@ public abstract class Paths {
 
     public static File tempDirectory(Context c) {
         File f = new File(appDirectory(c), "temp");
-        if (!f.exists()) f.mkdir();
-        return f;
-    }
-
-    public static File fontDirectory(Context c) {
-        File f = new File(appDirectory(c), "Fonts");
         if (!f.exists()) f.mkdir();
         return f;
     }
@@ -147,42 +140,6 @@ public abstract class Paths {
         File a = appDirectory(c);
         File f = new File(a, "Interactive Fiction");
         return f;
-    }
-
-    /**
-     * Get the public Documents directory path for better user accessibility.
-     * This provides a user-accessible location for game files.
-     */
-    public static File getPublicGamesDirectory() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-            File documentsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS);
-            File gamesDir = new File(documentsDir, "Interactive Fiction");
-            if (!gamesDir.exists()) {
-                gamesDir.mkdirs();
-            }
-            return gamesDir;
-        } else {
-            // Fallback for older Android versions
-            File sdcard = Environment.getExternalStorageDirectory();
-            File gamesDir = new File(sdcard, "Documents/Interactive Fiction");
-            if (!gamesDir.exists()) {
-                gamesDir.mkdirs();
-            }
-            return gamesDir;
-        }
-    }
-
-    /**
-     * Get a user-friendly path description for the games directory
-     */
-    public static String getGameDirectoryDescription(Context c) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            return "Use the 'Add Games' button to select game files from any location on your device.";
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-            return "Games are stored in app-specific storage. Use 'Add Games' button to import files.";
-        } else {
-            return getPublicGamesDirectory().getAbsolutePath();
-        }
     }
 
     public static void setIfDirectory(File file) {

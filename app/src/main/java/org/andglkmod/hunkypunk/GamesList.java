@@ -19,22 +19,6 @@
 
 package org.andglkmod.hunkypunk;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.net.MalformedURLException;
-import java.net.URL;
-import java.nio.channels.FileChannel;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.regex.Pattern;
-
-import org.andglkmod.glk.Utils;
-import org.andglkmod.hunkypunk.HunkyPunk.Games;
-import org.andglkmod.ifdb.IFDb;
-
 import android.Manifest;
 import android.app.Activity;
 import android.app.ProgressDialog;
@@ -75,6 +59,22 @@ import androidx.fragment.app.ListFragment;
 import androidx.loader.app.LoaderManager;
 import androidx.loader.content.CursorLoader;
 import androidx.loader.content.Loader;
+
+import org.andglkmod.glk.Utils;
+import org.andglkmod.hunkypunk.HunkyPunk.Games;
+import org.andglkmod.ifdb.IFDb;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.nio.channels.FileChannel;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.regex.Pattern;
 
 public class GamesList extends AppCompatActivity {
     private static final String GAMES_LIST_FRAGMENT_TAG = "games_list_fragment";
@@ -170,8 +170,7 @@ public class GamesList extends AppCompatActivity {
 
             String[] defaults = new String[]{"look", "examine", "take", "inventory", "ask", "drop", "tell", "again", "open", "close", "give", "show"};
             ArrayList<String> list = new ArrayList<String>();
-            for (int i = 0; i < defaults.length; i++)
-                list.add(defaults[i]);
+            Collections.addAll(list, defaults);
             Collections.sort(list);
 
             for (int i = 0; i < list.size(); i++) {
@@ -329,7 +328,7 @@ public class GamesList extends AppCompatActivity {
                 Log.w(TAG, "mScanner is null, skipping checkExisting()");
             }
 
-            /** This part creates the list of Ifs */
+            // This part creates the list of Ifs
             adapter = new SimpleCursorAdapter(context, android.R.layout.simple_list_item_2, null,
                     new String[]{Games.TITLE, Games.AUTHOR}, new int[]{android.R.id.text1, android.R.id.text2}, 0);
             setListAdapter(adapter);
@@ -425,7 +424,7 @@ public class GamesList extends AppCompatActivity {
 
         void verifyIfDirectory(Context c) {
             updateEmptyStateAndCleanDb(c);
-            /** helps to refresh the View, when come back from preferences */
+            // helps to refresh the View, when come back from preferences
             startScan();
         }
 
@@ -447,8 +446,8 @@ public class GamesList extends AppCompatActivity {
                 }
             }
 
-            /** deletes all Ifs, which are not in the current Path, in other words, it delets the
-             * Ifs from the older Directory*/
+            // deletes all Ifs, which are not in the current Path, in other words, it deletes the
+            // Ifs from the older Directory
             if (adapter != null) {
                 DatabaseHelper mOpenHelper = new DatabaseHelper(c);
                 SQLiteDatabase db = mOpenHelper.getWritableDatabase();
@@ -464,12 +463,12 @@ public class GamesList extends AppCompatActivity {
 
         @Override
         public void onListItemClick(@NonNull ListView l, @NonNull View v, int position, long id) {
-            /** the id is not equal to the position, cause of the list is alphabetical sorted.
-             * We create an array, where the positions match the ids */
+            // the id is not equal to the position, cause of the list is alphabetically sorted.
+            // We create an array, where the positions match the ids
 
             long ifIDs[] = new long[requireListAdapter().getCount()];//array for the right order of the ifIDs (non-alphabetical order)
 
-            /** matching id of each IF to the position in ListView*/
+            // matching id of each IF to the position in ListView
             for (int j = 0; j < requireListAdapter().getCount(); j++) {
                 ifIDs[j] = getListView().getItemIdAtPosition(j);
             }
