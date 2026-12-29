@@ -57,6 +57,7 @@ import androidx.appcompat.app.AppCompatCallback;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.view.ActionMode;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.text.HtmlCompat;
 
 import org.andglkmod.glk.Utils;
 import org.andglkmod.hunkypunk.HunkyPunk.Games;
@@ -327,7 +328,7 @@ public class GameDetails extends Activity implements OnClickListener,AppCompatCa
         mAuthor.setVisibility(string == null ? View.GONE : View.VISIBLE);
 
         string = mQuery.getString(DESCRIPTION);
-        mDescription.setText(string);
+        mDescription.setText(HtmlCompat.fromHtml(string, HtmlCompat.FROM_HTML_MODE_COMPACT));
         mDescriptionLayout.setVisibility(string == null ? View.GONE : View.VISIBLE);
 
         StringBuilder sb = new StringBuilder();
