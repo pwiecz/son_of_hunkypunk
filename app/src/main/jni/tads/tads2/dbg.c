@@ -163,7 +163,7 @@ int dbgnam(dbgcxdef *ctx, char *outbuf, int typ, int val)
 {
     toksdef  sym;
 
-    if (!ctx->dbgcxtab || !ctx->dbgcxtab->tokthhsh)
+    if (!ctx->dbgcxtab)
     {
         memcpy(outbuf, "<NO SYMBOL TABLE>", (size_t)17);
         return(17);
@@ -206,7 +206,7 @@ static void dbgpbval(dbgcxdef *ctx, dattyp typ, uchar *val,
     switch(typ)
     {
     case DAT_NUMBER:
-        sprintf(buf, "%ld", osrp4(val));
+        sprintf(buf, "%ld", (long)osrp4s(val));
         len = strlen(buf);
         break;
         

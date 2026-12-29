@@ -26,9 +26,11 @@
 #define OSANSI	/* hmm? */
 #define MAC_OS	/* tell tads not to let os do paging */
 
+#include <dirent.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <sys/stat.h>
 
 #define TRUE 1
 #define FALSE 0
@@ -73,6 +75,16 @@ int os_memicmp(const char *a, const char *b, int n);
  */
 
 #define OS_SYSTEM_NAME "Generic"
+
+#define OS_DECL_TLS(typ, varname)  thread_local typ varname
+
+#define os_tls_create(varname)
+
+#define os_tls_delete(varname)
+
+#define os_tls_get(typ, varname) varname
+
+#define os_tls_set(varname, val) varname = (val)
 
 /*
  *   Message Linking Configuration.  You should #define ERR_LINK_MESSAGES
@@ -123,6 +135,27 @@ int os_memicmp(const char *a, const char *b, int n);
 #define OSFOPRB 3
 
 typedef FILE osfildef;
+typedef DIR* osdirhdl_t;
+
+/* file type/mode bits */
+#define OSFMODE_FILE    S_IFREG
+#define OSFMODE_DIR     S_IFDIR
+#define OSFMODE_CHAR    S_IFCHR
+#define OSFMODE_BLK     S_IFBLK
+#define OSFMODE_PIPE    S_IFIFO
+#define OSFMODE_LINK    S_IFLNK
+#define OSFMODE_SOCKET  S_IFSOCK
+
+/* File attribute bits. */
+#define OSFATTR_HIDDEN  0x0001
+#define OSFATTR_SYSTEM  0x0002
+#define OSFATTR_READ    0x0004
+#define OSFATTR_WRITE   0x0008
+
+/* Get a file's stat() type. */
+int osfmode( const char* fname, int follow_links, unsigned long* mode,
+             unsigned long* attr );
+int os_rename_file(const char *oldname, const char *newname);
 
 osfildef *osfoprt(const char *fname, os_filetype_t typ);
 osfildef *osfopwt(const char *fname, os_filetype_t typ);
@@ -138,12 +171,14 @@ char *osfgets(char *buf, size_t len, osfildef *fp);
 int osfputs(const char *buf, osfildef *fp);
 void os_fprintz(osfildef *fp, const char *str);
 void os_fprint(osfildef *fp, const char *str, size_t len);
+int os_vasprintf(char **bufptr, const char *fmt, va_list ap);
+
 int osfwb(osfildef *fp, const void *buf, int bufl);
 int osfrb(osfildef *fp, void *buf, int bufl);
 size_t osfrbc(osfildef *fp, void *buf, size_t bufl);
 long osfpos(osfildef *fp);
 int osfseek(osfildef *fp, long pos, int mode);
-void osfflush(osfildef *fp);
+int osfflush(osfildef *fp);
 void osfcls(osfildef *fp);
 int osfdel(const char *fname);
 int osfacc(const char *fname);

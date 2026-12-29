@@ -76,7 +76,7 @@ char *qasgets(char *buf, int bufl)
     /* keep going until we find something we like */
     for (;;)
     {
-        char c;
+        int c;
         
         /*
          *   Read the next character of input.  If it's not a newline,

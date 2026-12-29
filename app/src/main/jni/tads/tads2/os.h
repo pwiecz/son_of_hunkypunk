@@ -74,34 +74,26 @@ extern "C" {
 
 #ifdef __ppc__
 #define _M_PPC
-#else
-#ifdef __arm__
-#define _M_ARM
-#else
-#ifdef __aarch64__
-#define _M_ARM_64
-#else
-#ifdef __x86_64__
+#elif defined __x86_64__
 #define _M_IX86_64
-#else
+#elif defined __aarch64__
+#define _M_AARCH64
+#elif !defined _M_IX86
 #define _M_IX86
-#endif
-#endif
-#endif
 #endif
 
 /*
  *   Intel x86 processors - 32-bit
  */
 #ifdef _M_IX86
-#include "h_ix86.h"
+#include "h_le_c11.h"
 #endif
 
 /*
  *   Intel x86 processors - 64-bit 
  */
 #ifdef _M_IX86_64
-#include "h_ix86_64.h"
+#include "h_le_c11.h"
 #endif
 
 /*
@@ -109,16 +101,6 @@ extern "C" {
  */
 #ifdef _M_PPC
 #include "h_ppc.h"
-#endif
-
-/*
- *   ARM CPU's 
- */
-#ifdef _M_ARM
-#include "h_arm.h"
-#endif
-#ifdef _M_ARM_64
-#include "h_arm.h"
 #endif
 
 /*
@@ -131,6 +113,13 @@ extern "C" {
  */
 #ifdef _M_QT
 #include "h_qt.h"
+#endif
+
+/*
+ *   ARM 64-bit
+ */
+#ifdef _M_AARCH64
+#include "h_le_c11.h"
 #endif
 
 /* add others here */
@@ -154,13 +143,17 @@ extern "C" {
 
 #ifdef GARGOYLE
 #include "osansi.h"
+#endif
+
+#ifdef GLK
+#include "osglk.h"
 #else
 
 #ifdef _WIN32
 # include "oswin.h"
 #endif
 #ifdef __MSDOS__
-# ifdef __WIN32__
+# ifdef T_WIN32
 /* Windows-specific definitions are in oswin.h */
 #  include "oswin.h"
 # else
@@ -176,7 +169,7 @@ extern "C" {
 
 #ifdef MAC_OS
 /* macintosh definitions (Mac OS <=9) are in osmac.h */
-#include "osmac.h"
+// #include "osmac.h"
 #endif
 
 #ifdef MAC_OS_X
@@ -219,7 +212,7 @@ extern "C" {
 #include "osfrobtads.h"
 #endif
 
-#endif /* SPATTERLIGHT */
+#endif /* GLK */
 
 /* **************** add other systems here **************** */
 

@@ -395,7 +395,7 @@ void os_remext(char *fn)
  *   sufficiently DOS-like for the extension parsing routines, the same
  *   will be true of path parsing.  
  */
-char *os_get_root_name(char *buf)
+char *os_get_root_name(const char *buf)
 {
     char *rootname;
 
@@ -566,7 +566,7 @@ int os_is_file_absolute(const char *fname)
  *   Convert an OS filename path to a relative URL 
  */
 void os_cvt_dir_url(char *result_buf, size_t result_buf_size,
-                    const char *src_path, int end_sep)
+                    const char *src_path)
 {
     char *dst;
     const char *src;
@@ -629,13 +629,6 @@ void os_cvt_dir_url(char *result_buf, size_t result_buf_size,
         }
     }
 
-    /* 
-     *   add an additional ending separator if desired and if the last
-     *   character wasn't a separator 
-     */
-    if (end_sep && rem > 1 && !last_was_sep)
-        *dst++ = '/';
-
     /* add a null terminator and we're done */
     *dst = '\0';
 }
@@ -644,7 +637,7 @@ void os_cvt_dir_url(char *result_buf, size_t result_buf_size,
  *   Convert a relative URL to a relative file system path name 
  */
 void os_cvt_url_dir(char *result_buf, size_t result_buf_size,
-                    const char *src_url, int end_sep)
+                    const char *src_url)
 {
     char *dst;
     const char *src;
@@ -702,13 +695,6 @@ void os_cvt_url_dir(char *result_buf, size_t result_buf_size,
             last_was_sep = FALSE;
         }
     }
-
-    /* 
-     *   add an additional ending separator if desired and if the last
-     *   character wasn't a separator 
-     */
-    if (end_sep && rem > 1 && !last_was_sep)
-        *dst++ = OSPATHCHAR;
 
     /* add a null terminator and we're done */
     *dst = '\0';

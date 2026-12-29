@@ -25,6 +25,7 @@ extern "C" {
 #endif
 
 #include <share.h>
+#include <fcntl.h>
 
 /* include general DOS/Windows definitions */
 #include "osdosbas.h"
@@ -69,55 +70,108 @@ extern "C" {
 /* newline sequence - DOS/Windows use CR-LF */
 #define OS_NEWLINE_SEQ  "\r\n"
 
+/* internal file-open routine */
+osfildef *os_fsopen(const char *fname, const char *mode, int omode, int sh);
+
 /* open text file for reading; returns NULL on error */
 /* osfildef *osfoprt(const char *fname, os_filetype_t typ); */
-#define osfoprt(fname, typ) _fsopen(fname, "r", _SH_DENYWR)
+#define osfoprt(fname, typ) \
+    os_fsopen(fname, "r", _O_RDONLY | _O_TEXT, _SH_DENYWR)
 
 /* open text file for 'volatile' reading; returns NULL on error */
 /* osfildef *osfoprtv(const char *fname, os_filetype_t typ); */
-#define osfoprtv(fname, typ) _fsopen(fname, "r", _SH_DENYNO)
+#define osfoprtv(fname, typ) \
+    os_fsopen(fname, "r", _O_RDONLY | _O_TEXT, _SH_DENYNO)
 
 /* open text file for writing; returns NULL on error */
 /* osfildef *osfopwt(const char *fname, os_filetype_t typ); */
-#define osfopwt(fname, typ) _fsopen(fname, "w", _SH_DENYWR)
+#define osfopwt(fname, typ) \
+    os_fsopen(fname, "w", \
+              _O_CREAT | _O_TRUNC | _O_WRONLY | _O_TEXT, _SH_DENYWR)
 
 /* open text file for reading/writing; don't truncate */
-osfildef *osfoprwt(const char *fname, os_filetype_t typ);
+#define osfoprwt(fname, typ) \
+    os_fsopen(fname, "r+", _O_CREAT | _O_RDWR | _O_TEXT, _SH_DENYRW)
 
 /* open text file for reading/writing; truncate; returns NULL on error */
 /* osfildef *osfoprwtt(const char *fname, os_filetype_t typ); */
-#define osfoprwtt(fname, typ) _fsopen(fname, "w+", _SH_DENYWR)
+#define osfoprwtt(fname, typ) \
+    os_fsopen(fname, "w+", \
+              _O_CREAT | _O_TRUNC | _O_RDWR | _O_TEXT, _SH_DENYWR)
 
 /* open binary file for writing; returns NULL on error */
 /* osfildef *osfopwb(const char *fname, os_filetype_t typ); */
-#define osfopwb(fname, typ) _fsopen(fname, "wb", _SH_DENYWR)
+#define osfopwb(fname, typ) \
+    os_fsopen(fname, "wb", \
+              _O_CREAT | _O_TRUNC | _O_WRONLY | _O_BINARY, _SH_DENYWR)
 
 /* open SOURCE file for reading - use appropriate text/binary mode */
 /* osfildef *osfoprs(const char *fname, os_filetype_t typ); */
-#define osfoprs(fname, typ) _fsopen(fname, "rb", _SH_DENYWR)
+#define osfoprs(fname, typ) \
+    os_fsopen(fname, "rb", _O_RDONLY | _O_BINARY, _SH_DENYWR)
 
 /* open binary file for reading; returns NULL on erorr */
 /* osfildef *osfoprb(const char *fname, os_filetype_t typ); */
-#define osfoprb(fname, typ) _fsopen(fname, "rb", _SH_DENYWR)
+#define osfoprb(fname, typ) \
+    os_fsopen(fname, "rb", _O_RDONLY | _O_BINARY, _SH_DENYWR)
 
 /* open binary file for 'volatile' reading; returns NULL on erorr */
 /* osfildef *osfoprbv(const char *fname, os_filetype_t typ); */
-#define osfoprbv(fname, typ) _fsopen(fname, "rb", _SH_DENYNO)
+#define osfoprbv(fname, typ) \
+    os_fsopen(fname, "rb", _O_RDONLY | _O_BINARY, _SH_DENYNO)
 
 /* open binary file for reading/writing; don't truncate */
-osfildef *osfoprwb(const char *fname, os_filetype_t typ);
+#define osfoprwb(fname, typ) \
+    os_fsopen(fname, "r+b", _O_CREAT | _O_RDWR | _O_BINARY, _SH_DENYRW)
 
 /* open binary file for reading/writing; truncate; returns NULL on error */
 /* osfildef *osfoprwtb(const char *fname, os_filetype_t typ); */
-#define osfoprwtb(fname, typ) _fsopen(fname, "w+b", _SH_DENYWR)
-
+#define osfoprwtb(fname, typ) \
+    os_fsopen(fname, "w+b", \
+              _O_CREAT | _O_TRUNC | _O_RDWR | _O_BINARY, _SH_DENYWR)
 
 
 /* ------------------------------------------------------------------------ */
 /*
- *   Set the initial directory for os_askfile dialogs 
+ *   sprintf equivalents with buffer allocation 
+ */
+int os_asprintf(char **bufptr, const char *fmt, ...);
+int os_vasprintf(char **bufptr, const char *fmt, va_list ap);
+
+
+/* ------------------------------------------------------------------------ */
+/*
+ *   Set the initial directory for os_askfile dialogs
  */
 void oss_set_open_file_dir(const char *dir);
+
+
+/* ------------------------------------------------------------------------ */
+/*
+ *   Optional hook to override os_askfile()'s native file dialog with a
+ *   custom implementation (used by the ImGui port, guit3, to show its own
+ *   ImGui-native file browser instead of the Win32 common dialog).
+ *   os_askfile() builds the same filter string, initial directory, and
+ *   default filename it would use to call GetOpenFileName()/
+ *   GetSaveFileName() directly, then calls this hook with them instead if
+ *   one is registered:
+ *
+ *     prompt        - dialog title
+ *     filter        - Win32-style OPENFILENAME::lpstrFilter multi-string
+ *     initial_dir   - starting directory, or null/empty for the cwd
+ *     fname_buf     - in: default filename (may be empty); out: the chosen
+ *                     full path
+ *     fname_buf_len - size of fname_buf
+ *     is_save       - nonzero for a Save dialog, zero for Open
+ *
+ *   The hook must behave like GetOpenFileName() - fill in fname_buf and
+ *   return nonzero on success, zero if the user canceled.  If no hook is
+ *   registered (the default), os_askfile() behaves exactly as before.
+ */
+typedef int (*os_askfile_hook_t)(const char *prompt, const char *filter,
+                                  const char *initial_dir, char *fname_buf,
+                                  int fname_buf_len, int is_save);
+void oss_set_askfile_hook(os_askfile_hook_t hook);
 
 
 /* ------------------------------------------------------------------------ */

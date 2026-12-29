@@ -22,8 +22,11 @@ Modified
 */
 
 #include <string.h>
+#include <stdio.h>
+#include <stdarg.h>
 
 #include <windows.h>
+#include <Wincrypt.h>
 
 #include "std.h"
 #include "os.h"
@@ -35,6 +38,14 @@ static char default_saved_game_ext[OSFNMAX] = "";
 /* initial directory for os_askfile dialogs */
 static char S_open_file_dir[OSFNMAX];
 
+/* optional hook to override os_askfile()'s native dialog (see oswin.h) */
+static os_askfile_hook_t S_askfile_hook = 0;
+
+void oss_set_askfile_hook(os_askfile_hook_t hook)
+{
+    S_askfile_hook = hook;
+}
+
 /* ------------------------------------------------------------------------ */
 /*
  *   Application instance handle - the WinMain procedure (defined
@@ -43,25 +54,6 @@ static char S_open_file_dir[OSFNMAX];
  */
 extern HINSTANCE oss_G_hinstance;
 
-
-/* ------------------------------------------------------------------------ */
-/*
- *   initialize 
- */
-int os_init(int *argc, char *argv[], const char *prompt,
-            char *buf, int bufsiz)
-{
-    /* nothing to do - just return success */
-    return 0;
-}
-
-/*
- *   uninitialize 
- */
-void os_uninit()
-{
-    /* nothing tod o */
-}
 
 /* ------------------------------------------------------------------------ */
 /*
@@ -83,7 +75,7 @@ void oss_set_open_file_dir(const char *dir)
 /* 
  *   dialog hook for standard file dialog - centers it on the screen 
  */
-static UINT APIENTRY filedlg_hook(HWND dlg, UINT msg,
+static UINT_PTR APIENTRY filedlg_hook(HWND dlg, UINT msg,
                                   WPARAM wpar, LPARAM lpar)
 {
     /* if this is the post-initialization message, center the dialog */
@@ -345,27 +337,36 @@ int os_askfile(const char *prompt, char *fname_buf, int fname_buf_len,
             fname_buf[0] = '\0';
     }
 
-    /* display the dialog */
+    /* display the dialog - defer to the custom hook if one is registered
+       (see oswin.h), otherwise show the native common dialog */
     if (prompt_type == OS_AFP_SAVE)
-    {
         info.Flags |= OFN_NOCHANGEDIR | OFN_OVERWRITEPROMPT;
-        ret = GetSaveFileName(&info);
-    }
-    else
+
+    if (S_askfile_hook != 0)
     {
-        /* ask for a file to open */
-        ret = GetOpenFileName(&info);
+        ret = (*S_askfile_hook)(prompt, filter, info.lpstrInitialDir,
+                                 fname_buf, fname_buf_len,
+                                 prompt_type == OS_AFP_SAVE);
     }
+    else if (prompt_type == OS_AFP_SAVE)
+        ret = GetSaveFileName(&info);
+    else
+        ret = GetOpenFileName(&info);
 
     /* translate the result code to an OS_AFE_xxx value */
     if (ret == 0)
     {
-        /* 
+        /*
          *   an error occurred - check to see what happened: if the extended
          *   error is zero, it means that the user simply canceled the
-         *   dialog, otherwise it means that an error occurred 
+         *   dialog, otherwise it means that an error occurred.  (The custom
+         *   hook has no native dialog to fail, so a zero result from it
+         *   always means the user canceled - CommDlgExtendedError() would
+         *   only reflect a stale result from some earlier, unrelated native
+         *   dialog call in that case.)
          */
-        ret = (CommDlgExtendedError() == 0 ? OS_AFE_CANCEL : OS_AFE_FAILURE);
+        ret = (S_askfile_hook != 0 || CommDlgExtendedError() == 0
+               ? OS_AFE_CANCEL : OS_AFE_FAILURE);
     }
     else
     {
@@ -555,7 +556,7 @@ void os_set_save_ext(const char *ext)
             if (*p == '.')
                 lastdot = p;
         }
-        sprintf(val, "\"%.*s\" Saved Game", lastdot - rootname, rootname);
+        sprintf(val, "\"%.*s\" Saved Game", (int)(lastdot - rootname), rootname);
         set_reg_key(classname, "", val);
 
         /*
@@ -575,6 +576,11 @@ void os_set_save_ext(const char *ext)
         sprintf(keyname, "%s\\DefaultIcon", classname);
         set_reg_key(keyname, "", cmd);
     }
+}
+
+const char *os_get_save_ext()
+{
+    return (default_saved_game_ext[0] != '\0' ? default_saved_game_ext : 0);
 }
 
 
@@ -973,25 +979,25 @@ int os_input_dialog(int icon_id, const char *prompt, int standard_button_set,
          *   we're now pointing to the first item template slot - align it
          *   on a DWORD boundary 
          */
-        itm = (DLGITEMTEMPLATE *)((((unsigned long)(p)) + 3) & ~3);
+        itm = (DLGITEMTEMPLATE *)((((ULONG_PTR)(p)) + 3) & ~(ULONG_PTR)3);
 
         /* adjust to a system icon ID */
         switch(icon_id)
         {
         case OS_INDLG_ICON_WARNING:
-            icon_id = (int)IDI_EXCLAMATION;
+            icon_id = (int)(ULONG_PTR)IDI_EXCLAMATION;
             break;
 
         case OS_INDLG_ICON_INFO:
-            icon_id = (int)IDI_ASTERISK;
+            icon_id = (int)(ULONG_PTR)IDI_ASTERISK;
             break;
 
         case OS_INDLG_ICON_QUESTION:
-            icon_id = (int)IDI_QUESTION;
+            icon_id = (int)(ULONG_PTR)IDI_QUESTION;
             break;
 
         case OS_INDLG_ICON_ERROR:
-            icon_id = (int)IDI_HAND;
+            icon_id = (int)(ULONG_PTR)IDI_HAND;
             break;
 
         default:
@@ -1025,7 +1031,7 @@ int os_input_dialog(int icon_id, const char *prompt, int standard_button_set,
             *p++ = 0;
 
             /* get the next item */
-            itm = (DLGITEMTEMPLATE *)((((unsigned long)(p)) + 3) & ~3);
+            itm = (DLGITEMTEMPLATE *)((((ULONG_PTR)(p)) + 3) & ~(ULONG_PTR)3);
         }
 
         /* add the text string */
@@ -1090,7 +1096,7 @@ int os_input_dialog(int icon_id, const char *prompt, int standard_button_set,
             tpl.hdr.cx = btn_total_wid + 8;
 
         /* get the next item */
-        itm = (DLGITEMTEMPLATE *)((((unsigned long)(p)) + 3) & ~3);
+        itm = (DLGITEMTEMPLATE *)((((ULONG_PTR)(p)) + 3) & ~(ULONG_PTR)3);
 
         /*
          *   Figure the position of the left edge of the buttons such that we
@@ -1141,7 +1147,7 @@ int os_input_dialog(int icon_id, const char *prompt, int standard_button_set,
             *p++ = 0;
 
             /* get the next item, DWORD-aligned */
-            itm = (DLGITEMTEMPLATE *)((((unsigned long)(p)) + 3) & ~3);
+            itm = (DLGITEMTEMPLATE *)((((ULONG_PTR)(p)) + 3) & ~(ULONG_PTR)3);
         }
 
         /* 
@@ -1207,3 +1213,4 @@ char *os_strlwr(char *s)
 {
     return strlwr(s);
 }
+

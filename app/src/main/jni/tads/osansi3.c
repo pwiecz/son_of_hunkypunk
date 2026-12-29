@@ -31,6 +31,7 @@
 
 #include <time.h>
 #include <ctype.h>
+#include <fcntl.h>
 #include <unistd.h>
 
 /* Convert a string to all-lowercase */
@@ -648,3 +649,796 @@ void os_get_charmap(char *mapname, int charmap_id)
 	strcpy(mapname, "asc7dflt");
 }
 
+/* ------------------------------------------------------------------------ */
+/*
+ *   Safe strcpy 
+ */
+void safe_strcpyl(char *dst, size_t dstlen,
+                  const char *src, size_t srclen)
+{
+    size_t copylen;
+
+    /* do nothing if there's no output buffer */
+    if (dst == 0 || dstlen == 0)
+        return;
+
+    /* do nothing if the source and destination buffers are the same */
+    if (dst == src)
+        return;
+
+    /* use an empty string if given a null string */
+    if (src == 0)
+        src = "";
+
+    /* 
+     *   figure the copy length - use the smaller of the actual string size
+     *   or the available buffer size, minus one for the null terminator 
+     */
+    copylen = srclen;
+    if (copylen > dstlen - 1)
+        copylen = dstlen - 1;
+
+    /* copy the string (or as much as we can) */
+    memcpy(dst, src, copylen);
+
+    /* null-terminate it */
+    dst[copylen] = '\0';
+}
+
+void safe_strcpy(char *dst, size_t dstlen, const char *src)
+{
+    safe_strcpyl(dst, dstlen, src, src != 0 ? strlen(src) : 0);
+}
+
+
+#define ispathchar(c) \
+    ((c) == OSPATHCHAR || ((c) != 0 && strchr(OSPATHALT, c) != 0))
+
+/*
+ *   Canonicalize a path: remove ".." and "." relative elements 
+ */
+#if !defined(OSNOUI_OMIT_OS_BUILD_FULL_PATH) && !defined(OSNOUI_OMIT_OS_COMBINE_PATHS)
+void canonicalize_path(char *path)
+{
+    char *orig = path;
+    char *p;
+    char *ele, *prvele;
+    char *trimpt = 0;
+    int dotcnt = 0;
+
+    /* 
+     *   First, skip the root element.  This is unremovable.  For Unix, the
+     *   root element is simply a leading slash (or series of slashes).  For
+     *   DOS/Win, we can also have drive letters and UNC paths (as in
+     *   \\MACHINE\ROOT).
+     */
+#ifdef MSDOS
+    /* check for a UNC path or drive letter */
+    if (path[0] == '\\' && path[1] == '\\')
+    {
+        /* skip to the \ after the machine name */
+        for (path += 2 ; *path != '\0' && *path != '\\' && *path != '/' ;
+             ++path) ;
+
+        /* 
+         *   further skip to the slash after that, as the drive name is part
+         *   of the root as well 
+         */
+        if (*path != '\0')
+        {
+            /* find the slash */
+            for (++path ; *path != '\0' && *path != '\\' && *path != '/' ;
+                 ++path) ;
+
+            /* we can trim this slash if the path ends here */
+            trimpt = path;
+        }
+    }
+    else if (path[1] == ':' && isalpha(path[0]))
+    {
+        /* skip the drive letter */
+        path += 2;
+    }
+#endif
+
+    /* skip leading slashes */
+    for ( ; ispathchar(*path) ; ++path) ;
+
+    /* 
+     *   if we didn't choose a different trim starting point, trim from after
+     *   the root slashes 
+     */
+    if (trimpt == 0)
+        trimpt = path;
+
+    /* scan elements */
+    for (p = ele = path, prvele = 0 ; *ele != '\0' ; )
+    {
+        size_t ele_len;
+
+        /* find the end of the current element */
+        for ( ; *p != '\0' && !ispathchar(*p) ; ++p) ;
+        ele_len = p - ele;
+
+        /* skip adjacent path separators */
+        for ( ; ispathchar(*p) ; ++p) ;
+
+        /* check for special elements */
+        if (ele_len == 1 && ele[0] == '.')
+        {
+            /* '.' -> current directory; simply remove this element */
+            ++dotcnt;
+            memmove(ele, p, strlen(p) + 1);
+
+            /* revisit this element */
+            p = ele;
+        }
+        else if (ele_len == 2 && ele[0] == '.' && ele[1] == '.')
+        {
+            /* 
+             *   '..' -> parent directory; remove this element and the
+             *   previous element.  If there is no previous element, or the
+             *   previous element is a DOS drive letter or root path slash,
+             *   we can't remove it.  Leaving a '..' at the root level will
+             *   result in an invalid path, but it would change the meaning
+             *   to remove it, so leave it intact.
+             *   
+             *   There's also a special case if the previous element is
+             *   another '..'.  If so, it means this was an unremovable '..',
+             *   so we can't do any combining - we need to keep this '..'
+             *   AND the previous '..' to retain the meaning.
+             */
+            ++dotcnt;
+            if (prvele == 0
+                || ispathchar(*prvele)
+                || (prvele[0] == '.' && prvele[1] == '.'
+                    && ispathchar(prvele[2]))
+#ifdef MSDOS
+                || (prvele == path && path[1] == ':' && isalpha(path[0]))
+#endif
+               )
+                prvele = 0;
+
+            /* remove the previous element */
+            if (prvele != 0)
+            {
+                /* remove the element */
+                memmove(prvele, p, strlen(p) + 1);
+
+                /* 
+                 *   start the scan over from the beginning; this is a little
+                 *   inefficient, but it's the easiest way to ensure
+                 *   accuracy, since we'd otherwise have to back up to find
+                 *   the previous element, which can be tricky 
+                 */
+                p = ele = path;
+                prvele = 0;
+            }
+            else
+            {
+                /* 
+                 *   no previous element, so keep the .. as it is and move on
+                 *   to the next element 
+                 */
+                prvele = ele;
+                ele = p;
+            }
+        }
+        else
+        {
+            /* ordinary element - move on to the next element */
+            prvele = ele;
+            ele = p;
+        }
+    }
+
+    /* if we left any trailing slashes, remove them */
+    for (p = trimpt + strlen(trimpt) ;
+         p > trimpt && ispathchar(*(p-1)) ;
+         *--p = '\0') ;
+
+    /*
+     *   If that left us with an empty string, and we had one or more "." or
+     *   ".."  elements, the "." and ".." elements must have canceled out the
+     *   other elements.  In this case return "." as the result. 
+     */
+    if (orig[0] == '\0' && dotcnt != 0)
+    {
+        orig[0] = '.';
+        orig[1] = '\0';
+    }
+}
+#endif
+
+int
+os_get_abs_filename(char* buf, size_t buflen, const char* filename)
+{
+    // If the filename is already absolute, copy it; otherwise combine
+    // it with the working directory.
+    if (os_is_file_absolute(filename))
+    {
+        // absolute - copy it as-is
+        safe_strcpy(buf, buflen, filename);
+    }
+    else
+    {
+        // combine it with the working directory to get the path
+        char pwd[OSFNMAX];
+        if (getcwd(pwd, sizeof(pwd)) != 0)
+            os_build_full_path(buf, buflen, pwd, filename);
+        else
+            safe_strcpy(buf, buflen, filename);
+    }
+
+    // canonicalize the result
+    canonicalize_path(buf);
+
+    // Try getting the canonical path from the OS (allocating the
+    // result buffer).
+    char* newpath = realpath(filename, NULL);
+    if (newpath) {
+        // Copy the output (truncating if it's too long).
+        safe_strcpy(buf, buflen, newpath);
+    }
+
+    // realpath() might have failed, but that's okay - realpath() only works
+    // if the path refers to an existing file, but it's valid for callers to
+    // pass non-existent filenames, such as names of files they're about to
+    // create, or hypothetical paths being used for comparison purposes or
+    // for future use.  Simply return the canonical path name we generated
+    // above.
+    free(newpath);
+    return 1;
+}
+
+static void
+resolve_path(char* buf, size_t buflen, const char* path)
+{
+    // Starting with the full path string, try resolving the path with
+    // realpath().  The tricky bit is that realpath() will fail if any
+    // component of the path doesn't exist, but we need to resolve paths
+    // for prospective filenames, such as files or directories we're
+    // about to create.  So if realpath() fails, remove the last path
+    // component and try again with the remainder.  Repeat until we
+    // can resolve a real path, or run out of components to remove.
+    // The point of this algorithm is that it will resolve as much of
+    // the path as actually exists in the file system, ensuring that
+    // we resolve any links that affect the path.  Any portion of the
+    // path that doesn't exist obviously can't refer to a link, so it
+    // will be taken literally.  Once we've resolved the longest prefix,
+    // tack the stripped portion back on to form the fully resolved
+    // path.
+
+    // make a writable copy of the path to work with
+    size_t pathl = strlen(path);
+    char* mypath = malloc(pathl + 1);
+    memcpy(mypath, path, pathl + 1);
+
+    // start at the very end of the path, with no stripped suffix yet
+    char* suffix = mypath + pathl;
+    char sl = '\0';
+
+    // keep going until we resolve something or run out of path
+    for (;;)
+    {
+        // resolve the current prefix, allocating the result
+        char* rpath = realpath(mypath, 0);
+
+        // un-split the path
+        *suffix = sl;
+
+        // if we resolved the prefix, return the result
+        if (rpath != 0)
+        {
+            // success - if we separated a suffix, reattach it
+            if (*suffix != '\0')
+            {
+                // reattach the suffix (the part after the '/')
+                for (; *suffix == '/'; ++suffix);
+                os_build_full_path(buf, buflen, rpath, suffix);
+            }
+            else
+            {
+                // no suffix, so we resolved the entire path
+                safe_strcpy(buf, buflen, rpath);
+            }
+
+            // done with the resolved path
+            free(rpath);
+
+            // ...and done searching
+            break;
+        }
+
+        // no luck with realpath(); search for the '/' at the end of the
+        // previous component in the path 
+        for (; suffix > mypath && *(suffix - 1) != '/'; --suffix);
+
+        // skip any redundant slashes
+        for (; suffix > mypath && *(suffix - 1) == '/'; --suffix);
+
+        // if we're at the root element, we're out of path elements
+        if (suffix == mypath)
+        {
+            // we can't resolve any part of the path, so just return the
+            // original path unchanged
+            safe_strcpy(buf, buflen, mypath);
+            break;
+        }
+
+        // split the path here into prefix and suffix, and try again
+        sl = *suffix;
+        *suffix = '\0';
+    }
+
+    // done with our writable copy of the path
+    free(mypath);
+}
+
+int
+os_is_file_in_dir(const char* filename, const char* path,
+    int allow_subdirs, int match_self)
+{
+    char filename_buf[OSFNMAX], path_buf[OSFNMAX];
+    size_t flen, plen;
+
+    // Absolute-ize the filename, if necessary.
+    if (!os_is_file_absolute(filename)) {
+        os_get_abs_filename(filename_buf, sizeof(filename_buf), filename);
+        filename = filename_buf;
+    }
+
+    // Absolute-ize the path, if necessary.
+    if (!os_is_file_absolute(path)) {
+        os_get_abs_filename(path_buf, sizeof(path_buf), path);
+        path = path_buf;
+    }
+
+    // Canonicalize the paths, to remove .. and . elements - this will make
+    // it possible to directly compare the path strings.  Also resolve it
+    // to the extent possible, to make sure we're not fooled by symbolic
+    // links.
+    safe_strcpy(filename_buf, sizeof(filename_buf), filename);
+    canonicalize_path(filename_buf);
+    resolve_path(filename_buf, sizeof(filename_buf), filename_buf);
+    filename = filename_buf;
+
+    safe_strcpy(path_buf, sizeof(path_buf), path);
+    canonicalize_path(path_buf);
+    resolve_path(path_buf, sizeof(path_buf), path_buf);
+    path = path_buf;
+
+    // Get the length of the filename and the length of the path.
+    flen = strlen(filename);
+    plen = strlen(path);
+
+    // If the path ends in a separator character, ignore that.
+    if (plen > 0 && path[plen - 1] == OSPATHCHAR)
+        --plen;
+
+    // if the names match, return true if and only if we're matching the
+    // directory to itself
+    if (plen == flen && memcmp(filename, path, flen) == 0)
+        return match_self;
+
+    // Check that the filename has 'path' as its path prefix.  First, check
+    // that the leading substring of the filename matches 'path', ignoring
+    // case.  Note that we need the filename to be at least two characters
+    // longer than the path: it must have a path separator after the path
+    // name, and at least one character for a filename past that.
+    if (flen < plen + 2 || memcmp(filename, path, plen) != 0)
+        return 0;
+
+    // Okay, 'path' is the leading substring of 'filename'; next make sure
+    // that this prefix actually ends at a path separator character in the
+    // filename.  (This is necessary so that we don't confuse "c:\a\b.txt"
+    // as matching "c:\abc\d.txt" - if we only matched the "c:\a" prefix,
+    // we'd miss the fact that the file is actually in directory "c:\abc",
+    // not "c:\a".)
+    if (filename[plen] != OSPATHCHAR)
+        return 0;
+
+    // We're good on the path prefix - we definitely have a file that's
+    // within the 'path' directory or one of its subdirectories.  If we're
+    // allowed to match on subdirectories, we already have our answer
+    // (true).  If we're not allowed to match subdirectories, we still have
+    // one more check, which is that the rest of the filename is free of
+    // path separator charactres.  If it is, we have a file that's directly
+    // in the 'path' directory; otherwise it's in a subdirectory of 'path'
+    // and thus isn't a match.
+    if (allow_subdirs) {
+        // Filename is in the 'path' directory or one of its
+        // subdirectories, and we're allowed to match on subdirectories, so
+        // we have a match.
+        return 1;
+    }
+
+    // We're not allowed to match subdirectories, so scan the rest of
+    // the filename for path separators.  If we find any, the file is
+    // in a subdirectory of 'path' rather than directly in 'path'
+    // itself, so it's not a match.  If we don't find any separators,
+    // we have a file directly in 'path', so it's a match.
+    const char* p;
+    for (p = filename; *p != '\0' && *p != OSPATHCHAR; ++p)
+        ;
+
+    // If we reached the end of the string without finding a path
+    // separator character, it's a match .
+    return *p == '\0';
+}
+
+static void build_path(char *fullpathbuf, size_t fullpathbuflen,
+                       const char *path, const char *filename, int canon)
+{
+    size_t plen, flen;
+    int add_sep;
+
+    /* presume we'll copy the entire path */
+    plen = strlen(path);
+
+    /* if the filename is an absolute path already, leave it as is */
+    if (os_is_file_absolute(filename))
+        plen = 0;
+
+    /* 
+     *   Note whether we need to add a separator.  If the path prefix ends in
+     *   a separator, don't add another; otherwise, add the standard system
+     *   separator character.
+     *   
+     *   Don't add a separator if the path is completely empty, since this
+     *   simply means that we want to use the current directory.  
+     */
+    add_sep = (plen != 0 && path[plen] == '\0' && !ispathchar(path[plen-1]));
+    
+    /* copy the path to the full path buffer, limiting to the buffer length */
+    if (plen > fullpathbuflen - 1)
+        plen = fullpathbuflen - 1;
+    memcpy(fullpathbuf, path, plen);
+
+    /* add the path separator if necessary (and if there's room) */
+    if (add_sep && plen + 2 < fullpathbuflen)
+        fullpathbuf[plen++] = OSPATHCHAR;
+
+    /* add the filename after the path, if there's room */
+    flen = strlen(filename);
+    if (flen > fullpathbuflen - plen - 1)
+        flen = fullpathbuflen - plen - 1;
+    memcpy(fullpathbuf + plen, filename, flen);
+
+    /* add a null terminator */
+    fullpathbuf[plen + flen] = '\0';
+
+    /* if desired, canonicalize the result */
+    if (canon)
+        canonicalize_path(fullpathbuf);
+}
+
+void os_combine_paths(char *fullpathbuf, size_t fullpathbuflen,
+                      const char *path, const char *filename)
+{
+    /* build the path, without any canonicalization */
+    build_path(fullpathbuf, fullpathbuflen, path, filename, FALSE);
+}
+
+osfildef*
+osfdup(osfildef* orig, const char* mode)
+{
+    char realmode[5];
+    char* p = realmode;
+    const char* m;
+
+    /* verify that there aren't any unrecognized mode flags */
+    for (m = mode; *m != '\0'; ++m)
+    {
+        if (strchr("rw+bst", *m) == 0)
+            return 0;
+    }
+
+    /* figure the read/write mode - translate r+ and w+ to r+ */
+    if ((mode[0] == 'r' || mode[0] == 'w') && mode[1] == '+')
+        *p++ = 'r', *p++ = '+';
+    else if (mode[0] == 'r')
+        *p++ = 'r';
+    else if (mode[0] == 'w')
+        *p++ = 'w';
+    else
+        return 0;
+
+    /* end the mode string */
+    *p = '\0';
+
+    /* duplicate the handle in the given mode */
+    return fdopen(dup(fileno(orig)), mode);
+}
+
+size_t os_get_root_dirs(char* buf, size_t buflen)
+{
+    // TODO: Emglken
+    static const char ret[] = { '/', 0, 0 };
+
+    // if there's room, copy the root string "/" and an extra null
+    // terminator for the overall list
+    if (buflen >= sizeof(ret))
+        memcpy(buf, ret, sizeof(ret));
+
+    // return the required size
+    return sizeof(ret);
+}
+
+void
+os_time_ns(os_time_t* seconds, long* nanoseconds)
+{
+    // Get the current time.
+    static const clockid_t clockType = CLOCK_REALTIME;
+    struct timespec currTime;
+    clock_gettime(clockType, &currTime);
+
+    // return the data
+    *seconds = currTime.tv_sec;
+    *nanoseconds = currTime.tv_nsec;
+}
+
+int
+os_resolve_symlink(const char* fname, char* target, size_t target_size)
+{
+    // get the stat() information for the *undereferenced* link; if
+    // it's not actually a link, there's nothing to resolve
+    struct stat buf;
+    if (lstat(fname, &buf) != 0 || (buf.st_mode & S_IFLNK) == 0)
+        return 0;
+
+    // read the link contents (maxing out at the buffer size)
+    size_t copylen = (size_t)buf.st_size;
+    if (copylen > target_size - 1)
+        copylen = target_size - 1;
+    if (readlink(fname, target, copylen) < 0)
+        return 0;
+
+    // null-terminate the result and return success
+    target[copylen] = '\0';
+    return 1;
+}
+
+/*
+ *   Get the next earlier element of a path
+ */
+static const char *prev_path_ele(const char *start, const char *p,
+                                 size_t *ele_len)
+{
+    int cancel = 0;
+    const char *dotdot = 0;
+
+    /* if we're at the start of the string, there are no more elements */
+    if (p == start)
+        return 0;
+
+    /* keep going until we find a suitable element */
+    for (;;)
+    {
+        const char *endp;
+
+        /*
+         *   If we've reached the start of the string, it means that we have
+         *   ".."'s that canceled out every earlier element of the string.
+         *   If the cancel count is non-zero, it means that we have one or
+         *   more ".."'s that are significant (in that they cancel out
+         *   relative elements before the start of the string).  If the
+         *   cancel count is zero, it means that we've exactly canceled out
+         *   all remaining elements in the string.
+         */
+        if (p == start)
+        {
+            *ele_len = (dotdot != 0 ? 2 : 0);
+            return dotdot;
+        }
+        
+        /* 
+         *   back up through any adjacent path separators before the current
+         *   element, so that we're pointing to the first separator after the
+         *   previous element
+         */
+        for ( ; p != start && ispathchar(*(p-1)) ; --p) ;
+
+        /*
+         *   If we're at the start of the string, this is an absolute path.
+         *   Treat it specially by returning a zero-length initial element. 
+         */
+        if (p == start)
+        {
+            *ele_len = 0;
+            return p;
+        }
+
+        /* note where the current element ends */
+        endp = p;
+
+        /* now back up to the path separator before this element */
+        for ( ; p != start && !ispathchar(*(p-1)) ; --p) ;
+
+        /* 
+         *   if this is ".", skip it, since this simply means that this
+         *   element matches the same folder as the previous element 
+         */
+        if (endp - p == 1 && p[0] == '.')
+            continue;
+
+        /* 
+         *   if this is "..", it cancels out the preceding non-relative
+         *   element; up the cancel count and keep searching 
+         */
+        if (endp - p == 2 && p[0] == '.' && p[1] == '.')
+        {
+            /* up the cancel count */
+            ++cancel;
+
+            /* if this is the first ".." we've encountered, note it */
+            if (dotdot == 0)
+                dotdot = p;
+
+            /* keep searching */
+            continue;
+        }
+
+        /*
+         *   This is an ordinary path element, not a relative "." or ".."
+         *   link.  If we have a non-zero cancel count, we're still working
+         *   on canceling out elements from ".."'s we found later in the
+         *   string.
+         */
+        if (cancel != 0)
+        {
+            /* this absorbs one level of cancellation */
+            --cancel;
+
+            /* 
+             *   if that's the last cancellation, we've absorbed all ".."
+             *   effects, so the last ".." we found is no longer significant 
+             */
+            if (cancel == 0)
+                dotdot = 0;
+
+            /* keep searching */
+            continue;
+        }
+
+        /* this item isn't canceled out by a "..", so it's our winner */
+        *ele_len = endp - p;
+        return p;
+    }
+}
+
+#if defined(GARGOYLE) && !defined(fname_memcmp)
+#  define fname_memcmp memcmp
+#endif
+
+/*
+ *   Compare two paths for equality 
+ */
+int os_file_names_equal(const char *a, const char *b)
+{
+    /* start at the end of each name and work backwards */
+    const char *pa = a + strlen(a), *pb = b + strlen(b);
+
+    /* keep going until we reach the start of one or the other path */
+    for (;;)
+    {
+        size_t lena, lenb;
+
+        /* get the next earlier element of each path */
+        pa = prev_path_ele(a, pa, &lena);
+        pb = prev_path_ele(b, pb, &lenb);
+
+        /* if one or the other ran out, we're done */
+        if (pa == 0 || pb == 0)
+        {
+            /* the paths match if they ran out at the same time */
+            return pa == pb;
+        }
+
+        /* if the two elements don't match, return unequal */
+        if (lena != lenb || fname_memcmp(pa, pb, lena) != 0)
+            return FALSE;
+    }
+}
+
+int os_rename_file(const char *oldname, const char *newname) {
+  return rename(oldname, newname) == 0;
+}
+
+int
+os_rmdir(const char* dir)
+{
+    return rmdir(dir) == 0;
+}
+
+int
+os_mkdir(const char* dir, int create_parents)
+{
+    //assert(dir != 0);
+
+    if (dir[0] == '\0')
+        return 1;
+
+    // Copy the directory name to a new string so we can strip any trailing
+    // path seperators.
+    size_t len = strlen(dir);
+    char* tmp = malloc(len + 1);
+    strncpy(tmp, dir, len);
+    while (tmp[len - 1] == OSPATHCHAR)
+        --len;
+    tmp[len] = '\0';
+
+    // If we're creating intermediate diretories, and the path contains
+    // multiple elements, recursively create the parent directories first.
+    if (create_parents && strchr(tmp, OSPATHCHAR) != 0) {
+        char par[OSFNMAX];
+
+        // Extract the parent path.
+        os_get_path_name(par, sizeof(par), tmp);
+        free(tmp);
+
+        // If the parent doesn't already exist, create it recursively.
+        if (osfacc(par) != 0 && !os_mkdir(par, 1)) {
+            return 0;
+        }
+    }
+
+    // Create the directory.
+    int ret = mkdir(tmp, S_IRWXU | S_IRWXG | S_IRWXO) == 0;
+    free(tmp);
+    return ret;
+}
+
+/*
+ *   Check for a special filename 
+ */
+enum os_specfile_t os_is_special_file(const char *fname)
+{
+    /* check for '.' */
+    if (strcmp(fname, ".") == 0)
+        return OS_SPECFILE_SELF;
+
+    /* check for '..' */
+    if (strcmp(fname, "..") == 0)
+        return OS_SPECFILE_PARENT;
+
+    /* not a special file */
+    return OS_SPECFILE_NONE;
+}
+
+
+/* Open a directory search.
+ */
+int os_open_dir(const char *dirname, osdirhdl_t *hdl)
+{
+    return (*hdl = opendir(dirname)) != NULL;
+}
+
+/* Read the next result in a directory search.
+ */
+int os_read_dir(osdirhdl_t hdl, char *buf, size_t buflen)
+{
+    // Read the next directory entry - if we've exhausted the search,
+    // return failure.
+    struct dirent *d = readdir(hdl);
+    if (d == 0)
+        return 0;
+
+    // return this entry
+    safe_strcpy(buf, buflen, d->d_name);
+    return 1;
+}
+
+/* Close a directory search.
+ */
+void os_close_dir(osdirhdl_t hdl)
+{
+    closedir(hdl);
+}
+
+void os_gen_rand_bytes( unsigned char* buf, size_t len )
+{
+    int f = open("/dev/urandom", O_RDONLY);
+    read(f, (void*)buf, len);
+    close(f);
+}
