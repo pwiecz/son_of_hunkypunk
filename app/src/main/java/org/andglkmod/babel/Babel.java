@@ -45,7 +45,7 @@ public class Babel {
 			return null;
 		}
 		
-		if (f.length() > 10 * 1024 * 1024) { // 10MB limit
+		if (f.length() > 100 * 1024 * 1024) { // 100MB limit
 			Log.w(TAG, "File too large: " + f + " (" + f.length() + " bytes)");
 			return null;
 		}
