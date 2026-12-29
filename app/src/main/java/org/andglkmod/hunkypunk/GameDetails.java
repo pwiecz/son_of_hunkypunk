@@ -72,7 +72,7 @@ public class GameDetails extends Activity implements OnClickListener,AppCompatCa
     private static final String[] PROJECTION = {
             Games._ID, Games.IFID, Games.TITLE, Games.HEADLINE, Games.AUTHOR, Games.DESCRIPTION,
             Games.FIRSTPUBLISHED, Games.GENRE, Games.GROUP, Games.SERIES, Games.SERIESNUMBER, Games.FORGIVENESS,
-            Games.LANGUAGE, Games.LOOKED_UP, Games.PATH
+            Games.LANGUAGE, Games.LOOKED_UP, Games.PATH, Games.LOOKUP_ATTEMPTS
     };
     private static final int IFID = 1;
     private static final int TITLE = 2;
@@ -88,6 +88,7 @@ public class GameDetails extends Activity implements OnClickListener,AppCompatCa
     private static final int LANGUAGE = 12;
     private static final int LOOKED_UP = 13;
     private static final int PATH = 14;
+    private static final int LOOKUP_ATTEMPTS = 15;
     // For SWIPE
     private static final int MIN_DISTANCE = 100;
     private static final int SCROLL_PROTECTOR = 250;
@@ -118,11 +119,17 @@ public class GameDetails extends Activity implements OnClickListener,AppCompatCa
                     Toast.makeText(GameDetails.this, R.string.lookup_failure, Toast.LENGTH_SHORT).show();
                     break;
                 case IFDb.SUCCESS:
-                    mQuery.requery();
+                    if (mQuery != null && !mQuery.isClosed()) {
+                        mQuery.requery();
+                    }
+                    break;
+                case IFDb.SKIPPED:
+                    break;
             }
         }
     };
     protected String mGameIfid;
+    private boolean mAutoLookupAttempted = false;
     private Handler mInstallHandler = new Handler() {
         public void handleMessage(Message msg) {
             switch (msg.what) {
@@ -233,8 +240,20 @@ public class GameDetails extends Activity implements OnClickListener,AppCompatCa
                     e.printStackTrace();
                 }
                 break;
+            case '5':
+                refreshMetadata();
+                break;
         }
         return super.onMenuItemSelected(featureId, item);
+    }
+
+    private void refreshMetadata() {
+        if (mGameIfid == null) {
+            return;
+        }
+        Toast.makeText(this, R.string.looking_up, Toast.LENGTH_SHORT).show();
+        setProgressBarIndeterminateVisibility(true);
+        IFDb.getInstance(getContentResolver()).startLookup(this, mGameIfid, mLookupHandler, true);
     }
 
     private void install(Uri game, String scheme) {
@@ -277,20 +296,25 @@ public class GameDetails extends Activity implements OnClickListener,AppCompatCa
         ((Button) findViewById(R.id.remove)).setOnClickListener(this);
         mRestartButton.setOnClickListener(this);
 
+        mAutoLookupAttempted = false;
         mQuery = managedQuery(game, PROJECTION, null, null, null);
         mQuery.registerContentObserver(mContentObserver);
         showData();
     }
 
     protected void showData() {
-        mQuery.moveToFirst();
+        if (mQuery == null || mQuery.isClosed() || !mQuery.moveToFirst()) {
+            return;
+        }
 
         if (mGameIfid == null)
             mGameIfid = mQuery.getString(IFID);
-        if (mQuery.isNull(LOOKED_UP)) {
+        int lookupAttempts = mQuery.isNull(LOOKUP_ATTEMPTS) ? 0 : mQuery.getInt(LOOKUP_ATTEMPTS);
+        if (!mAutoLookupAttempted && mQuery.isNull(LOOKED_UP) && lookupAttempts < IFDb.MAX_LOOKUP_ATTEMPTS) {
+            mAutoLookupAttempted = true;
             Toast.makeText(this, R.string.looking_up, Toast.LENGTH_SHORT).show();
             setProgressBarIndeterminateVisibility(true);
-            IFDb.getInstance(getContentResolver()).startLookup(this, mGameIfid, mLookupHandler);
+            IFDb.getInstance(getContentResolver()).startLookup(this, mGameIfid, mLookupHandler, false);
         }
 
         mTitle.setText(mQuery.getString(TITLE));

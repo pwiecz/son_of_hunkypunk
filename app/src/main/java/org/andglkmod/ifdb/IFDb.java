@@ -25,7 +25,9 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import javax.xml.parsers.SAXParser;
 import javax.xml.parsers.SAXParserFactory;
@@ -250,15 +252,20 @@ public class IFDb {
 
 	private static final String[] PROJECTION = { Games._ID, Games.IFID };
 	private static final int IFID = 1;
+	private static final String[] ATTEMPT_PROJECTION = { Games.LOOKED_UP, Games.LOOKUP_ATTEMPTS };
 
 	private static final String BASE_URL = "https://ifdb.tads.org/viewgame?ifiction&ifid=";
 
 	private static final String TAG = "IFDb";
+	public static final int MAX_LOOKUP_ATTEMPTS = 3;
 	public static final int FAILURE = 0;
 	public static final int SUCCESS = 1;
+	public static final int SKIPPED = 2;
 	
 	private static IFDb sInstance;
+	private static final Object sInFlightLock = new Object();
 	private final ContentResolver mContentResolver;
+	private final Set<String> mInFlightIfids = new HashSet<>();
 
 	private IFDb(ContentResolver contentResolver) {
 		mContentResolver = contentResolver;
@@ -288,18 +295,22 @@ public class IFDb {
 	}
 
 	public void lookupGames(Context c) throws IOException {
-		Cursor query = mContentResolver.query(Games.CONTENT_URI, PROJECTION, 
-				Games.LOOKED_UP + " IS NULL", null, null);
-		
+		Cursor query = mContentResolver.query(
+				Games.CONTENT_URI,
+				PROJECTION,
+				Games.LOOKED_UP + " IS NULL AND COALESCE(" + Games.LOOKUP_ATTEMPTS + ", 0) < ?",
+				new String[]{String.valueOf(MAX_LOOKUP_ATTEMPTS)},
+				null);
+
+		if (query == null) {
+			return;
+		}
 		try {
 			while (query.moveToNext())
 				try {
-					lookup(c, query.getString(IFID));
+					lookupWithStatus(c, query.getString(IFID), false);
 				} catch (MalformedIFIDException e) {
 					Log.e(TAG, "malformed ifid", e);
-				} catch (IOException e) {
-					Log.e(TAG, "can't connect, giving up on others", e);
-					throw e;
 				}
 		} finally {
 			query.close();
@@ -308,58 +319,103 @@ public class IFDb {
 	
 	private static SAXParserFactory factory = SAXParserFactory.newInstance(); 
 
-	private void lookup(Context c, String ifid) throws MalformedIFIDException, IOException {
-		URL url;
-		try {
-			//translate some ifids here
-			HashMap<String,String> ifidXlate = new HashMap<String,String>();
-			ifidXlate.put("ZCODE-1-120724-3A94","ZCODE-1-000210-5CCA"); //905
-			ifidXlate.put("ZCODE-37-861308","ZCODE-37-861215"); //Hollywood Hijinx
-
-
-			String ifdbkey = ifid;
-			if (ifidXlate.containsKey(ifid))
-				ifdbkey = ifidXlate.get(ifid);
-
-			url = urlOfIfid(ifdbkey);
-		} catch (MalformedURLException e) {
-			throw new MalformedIFIDException(ifid);
+	private int lookupWithStatus(Context c, String ifid, boolean force) throws MalformedIFIDException {
+		if (ifid == null) {
+			return FAILURE;
 		}
 
-		SAXParser sp;
-		XMLReader xr;
-		try {
-			sp = factory.newSAXParser();
-			xr = sp.getXMLReader();
-		} catch (Exception e) {
-			throw new RuntimeException("Unexpected failure while creating SAX parser", e);
-		}
-		
-		IFictionHandler handler = new IFictionHandler();
-		xr.setContentHandler(handler);
-		try {
-			//Log.v(TAG, "fetching IFDB info " + url.toString());
-			xr.parse(new InputSource(url.openStream()));
-		} catch (IOException e) {
-			Log.w(TAG, "IO exception while fetching record on " + ifid + " from IFDb, possibly doesn't exist", e);
-			return;
-		} catch (SAXException e) {
-			Log.e(TAG, "SAX exception while parsing record on " + ifid, e);
-			// try to continue, IFDb currently sometimes serves broken XML
-			// (and there is no easy way in java to massage it, #@%&#%$@)
-		}
-		
-		final String coverArt = handler.getCoverArt();
-		if (coverArt != null)
-			try {
-				fetchCover(c, ifid, coverArt);
-			} catch (IOException e) {
-				Log.e(TAG, "IO error when fetching cover for " + ifid, e);
+		synchronized (sInFlightLock) {
+			if (mInFlightIfids.contains(ifid)) {
+				return SKIPPED;
 			}
-		
-		ContentValues values = handler.getValues();
-		values.put(Games.LOOKED_UP, true);
-		mContentResolver.update(Games.uriOfIfid(ifid), values, null, null);
+			mInFlightIfids.add(ifid);
+		}
+
+		try {
+			int attempts;
+			boolean alreadyLookedUp;
+			Cursor row = mContentResolver.query(Games.uriOfIfid(ifid), ATTEMPT_PROJECTION, null, null, null);
+			if (row == null) {
+				return FAILURE;
+			}
+			try {
+				if (!row.moveToFirst()) {
+					return FAILURE;
+				}
+				alreadyLookedUp = !row.isNull(0);
+				attempts = row.isNull(1) ? 0 : row.getInt(1);
+			} finally {
+				row.close();
+			}
+
+			if (!force && (alreadyLookedUp || attempts >= MAX_LOOKUP_ATTEMPTS)) {
+				return SKIPPED;
+			}
+
+			int nextAttempts = attempts + 1;
+			ContentValues attemptValues = new ContentValues();
+			attemptValues.put(Games.LOOKUP_ATTEMPTS, nextAttempts);
+			mContentResolver.update(Games.uriOfIfid(ifid), attemptValues, null, null);
+
+			URL url;
+			try {
+				//translate some ifids here
+				HashMap<String,String> ifidXlate = new HashMap<String,String>();
+				ifidXlate.put("ZCODE-1-120724-3A94","ZCODE-1-000210-5CCA"); //905
+				ifidXlate.put("ZCODE-37-861308","ZCODE-37-861215"); //Hollywood Hijinx
+
+				String ifdbkey = ifid;
+				if (ifidXlate.containsKey(ifid))
+					ifdbkey = ifidXlate.get(ifid);
+
+				url = urlOfIfid(ifdbkey);
+			} catch (MalformedURLException e) {
+				throw new MalformedIFIDException(ifid);
+			}
+
+			SAXParser sp;
+			XMLReader xr;
+			try {
+				sp = factory.newSAXParser();
+				xr = sp.getXMLReader();
+			} catch (Exception e) {
+				throw new RuntimeException("Unexpected failure while creating SAX parser", e);
+			}
+			
+			IFictionHandler handler = new IFictionHandler();
+			xr.setContentHandler(handler);
+			try {
+				//Log.v(TAG, "fetching IFDB info " + url.toString());
+				xr.parse(new InputSource(url.openStream()));
+			} catch (IOException e) {
+				Log.w(TAG, "IO exception while fetching record on " + ifid + " from IFDb (attempt "
+						+ nextAttempts + (force ? ", manual refresh" : "/" + MAX_LOOKUP_ATTEMPTS)
+						+ "), possibly doesn't exist", e);
+				return FAILURE;
+			} catch (SAXException e) {
+				Log.e(TAG, "SAX exception while parsing record on " + ifid, e);
+				// try to continue, IFDb currently sometimes serves broken XML
+				// (and there is no easy way in java to massage it, #@%&#%$@)
+			}
+			
+			final String coverArt = handler.getCoverArt();
+			if (coverArt != null)
+				try {
+					fetchCover(c, ifid, coverArt);
+				} catch (IOException e) {
+					Log.e(TAG, "IO error when fetching cover for " + ifid, e);
+				}
+			
+			ContentValues values = handler.getValues();
+			values.put(Games.LOOKED_UP, true);
+			values.put(Games.LOOKUP_ATTEMPTS, nextAttempts);
+			mContentResolver.update(Games.uriOfIfid(ifid), values, null, null);
+			return SUCCESS;
+		} finally {
+			synchronized (sInFlightLock) {
+				mInFlightIfids.remove(ifid);
+			}
+		}
 	}
 
 	private static void fetchCover(Context c, String ifid, String coverArt) throws IOException {
@@ -387,14 +443,22 @@ public class IFDb {
 	}
 
 	public void startLookup(final Context c, final String ifid, final Handler lookupHandler) {
+		startLookup(c, ifid, lookupHandler, false);
+	}
+
+	public void startLookup(final Context c, final String ifid, final Handler lookupHandler, final boolean force) {
 		new Thread() {
 			@Override
 			public void run() {
 				try {
-					lookup(c, ifid);
-					Message.obtain(lookupHandler, SUCCESS).sendToTarget();
+					int result = lookupWithStatus(c, ifid, force);
+					if (lookupHandler != null) {
+						Message.obtain(lookupHandler, result).sendToTarget();
+					}
 				} catch (Exception e) {
-					Message.obtain(lookupHandler, FAILURE).sendToTarget();
+					if (lookupHandler != null) {
+						Message.obtain(lookupHandler, FAILURE).sendToTarget();
+					}
 					Log.e(TAG, "error while looking up " + ifid, e);
 				}
 			}

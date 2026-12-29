@@ -12,6 +12,11 @@
    <item android:title="@string/delete" android:numericShortcut="3"
        android:icon="@drawable/menu_delete"
        app:showAsAction="always" />
+   <item
+       android:id="@+id/menu_refresh"
+       android:title="@string/refresh"
+       android:numericShortcut="5"
+       app:showAsAction="never" />
    <item android:title="@string/about" android:numericShortcut="4"
        android:icon="@drawable/menu_help"
        app:showAsAction="always" />

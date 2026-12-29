@@ -375,7 +375,7 @@ public class GamesList extends AppCompatActivity {
                     performUpgrade(context);
                 }
             }
-            verifyIfDirectory(context);
+            updateEmptyStateAndCleanDb(context);
         }
 
         @Override
@@ -424,6 +424,12 @@ public class GamesList extends AppCompatActivity {
         }
 
         void verifyIfDirectory(Context c) {
+            updateEmptyStateAndCleanDb(c);
+            /** helps to refresh the View, when come back from preferences */
+            startScan();
+        }
+
+        private void updateEmptyStateAndCleanDb(Context c) {
             View root = getView();
             if (root != null) {
                 if (Paths.isIfDirectoryValid(c)) {
@@ -454,9 +460,6 @@ public class GamesList extends AppCompatActivity {
                 }
                 db.close();
             }
-
-            /** helps to refresh the View, when come back from preferences */
-            startScan();
         }
 
         @Override

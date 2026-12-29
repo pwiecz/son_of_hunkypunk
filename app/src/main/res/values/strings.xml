@@ -46,6 +46,7 @@
     <string name="about">About</string>
     <string name="edit">Edit</string>
     <string name="delete">Delete</string>
+    <string name="refresh">Refresh</string>
     <string name="open">Open</string>
     <string name="preferences">Preferences</string>
     <string name="manageshortcuts">Manage Shortcuts</string>

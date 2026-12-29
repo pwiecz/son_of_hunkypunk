@@ -47,6 +47,7 @@ public final class HunkyPunk {
 
 		public static final String PATH = "path";
 		public static final String LOOKED_UP = "looked_up";
+		public static final String LOOKUP_ATTEMPTS = "lookup_attempts";
 		
 		public static final String LANGUAGE = "language";
 		public static final String HEADLINE = "headline";

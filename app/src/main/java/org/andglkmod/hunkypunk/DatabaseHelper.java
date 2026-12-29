@@ -27,7 +27,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 
 public class DatabaseHelper extends SQLiteOpenHelper {
 	private static final String DATABASE_NAME = "hunky_punk.db";
-	private static final int DATABASE_VERSION = 2;
+	private static final int DATABASE_VERSION = 3;
 
 	public static final String GAMES_TABLE_NAME = "games";	
 	public static final int GAMES = 1;
@@ -58,14 +58,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 			+ Games.FORGIVENESS + " TEXT, "
 
 			+ Games.PATH + " TEXT, "
-			+ Games.LOOKED_UP
+			+ Games.LOOKED_UP + ", "
+			+ Games.LOOKUP_ATTEMPTS + " INTEGER NOT NULL DEFAULT 0"
 			+ ");";
 		db.execSQL(query);
 	}
 
 	@Override
 	public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-		if (oldVersion == 1) {
+		if (oldVersion < 2) {
 			/* we don't need the old FILENAME column but there's nothing to be done */
 			final String query = 
 				"ALTER TABLE " + GAMES_TABLE_NAME + 
@@ -73,6 +74,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 				+ Games.PATH + " TEXT;";
 			db.execSQL(query);
 			/* PATHs will get filled automatically on next scan */
+		}
+		if (oldVersion < 3) {
+			final String query =
+				"ALTER TABLE " + GAMES_TABLE_NAME +
+				" ADD COLUMN "
+				+ Games.LOOKUP_ATTEMPTS + " INTEGER NOT NULL DEFAULT 0;";
+			db.execSQL(query);
 		}
 	}
 }
